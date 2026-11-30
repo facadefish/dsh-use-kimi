@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-6f42c1?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
 [![dsh topic](https://img.shields.io/badge/topic-dsh%20%7C%20plugin-0b7285?style=flat-square)](https://github.com/topics/dsh-plugin)
-[![dependencies: none](https://img.shields.io/badge/dependencies-none-4b6fff?style=flat-square)(#development)
+[![dependencies: none](https://img.shields.io/badge/dependencies-none-4b6fff?style=flat-square)](#development)
 [![build: none](https://img.shields.io/badge/build-none-7da1de?style=flat-square)](#development)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![GitHub stars](https://img.shields.io/github/stars/facadefish/dsh-use-kimi?style=flat-square&label=%E2%98%85&color=08c)](https://github.com/facadefish/dsh-use-kimi/stargazers)
