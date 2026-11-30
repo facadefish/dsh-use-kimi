@@ -1,0 +1,8 @@
+{
+  "autoStart": true,
+  "defaultModel": "",
+  "defaultPermissionMode": "manual",
+  "defaultCwd": "",
+  "pollMs": 5000,
+  "kimiBin": ""
+}

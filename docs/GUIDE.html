@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kimi 协同台 · 使用说明书</title>
+<style>
+  :root {
+    --ink: #1c2330;
+    --muted: #5b6777;
+    --line: #d7dde7;
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --brand: #2f6fed;
+    --brand-soft: #eaf1ff;
+    --warn: #b7791f;
+    --warn-soft: #fff7e6;
+    --ok: #1e7a4c;
+    --ok-soft: #e9f7ef;
+    --err: #b42318;
+    --err-soft: #fdecea;
+    --code: #f0f3f8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 36px 20px 80px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.75 "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: .5px; }
+  h2 { font-size: 22px; margin: 44px 0 14px; padding-left: 12px; border-left: 5px solid var(--brand); }
+  h3 { font-size: 17px; margin: 26px 0 8px; }
+  p { margin: 10px 0; }
+  .sub { color: var(--muted); margin: 0 0 26px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 22px;
+    margin: 16px 0;
+    box-shadow: 0 1px 2px rgba(20, 35, 60, .04);
+  }
+  .analogy { background: var(--brand-soft); border-color: #c8dafc; }
+  .analogy b { color: var(--brand); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  ol, ul { margin: 10px 0; padding-left: 24px; }
+  li { margin: 6px 0; }
+  code {
+    background: var(--code);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font: 14px/1.6 Consolas, "Courier New", monospace;
+  }
+  pre {
+    background: var(--code);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow: auto;
+    font: 13px/1.6 Consolas, "Courier New", monospace;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #eef2f8; font-weight: 600; }
+  .tag { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 600; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.err { background: var(--err-soft); color: var(--err); }
+  .tag.mut { background: #eef1f5; color: var(--muted); }
+
+  /* ---------- CSS wireframes (pure CSS, no images) ---------- */
+  .wire {
+    border: 2px solid #9aa6b8;
+    border-radius: 12px;
+    background: #fff;
+    overflow: hidden;
+    margin: 18px 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .wire .bar {
+    background: #e8edf5;
+    border-bottom: 2px solid #9aa6b8;
+    padding: 8px 12px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    justify-content: space-between;
+  }
+  .wire .body { display: grid; grid-template-columns: 220px 1fr; min-height: 300px; }
+  .wire .left { border-right: 2px dashed #b6c0cf; background: #fafbfd; padding: 10px; }
+  .wire .right { padding: 10px; }
+  .wire .box {
+    border: 1.5px solid #b6c0cf;
+    border-radius: 8px;
+    padding: 6px 8px;
+    margin: 6px 0;
+    background: #fff;
+  }
+  .wire .box.hi { border-color: var(--brand); background: var(--brand-soft); color: #1b3f8f; }
+  .wire .box.warn2 { border-color: #d9a441; background: #fff7e6; color: #7a5212; }
+  .wire .row { display: flex; gap: 6px; }
+  .wire .row > * { flex: 1; }
+  .arch { display: grid; grid-template-columns: 1fr 60px 1fr 60px 1fr; align-items: center; gap: 6px; margin: 20px 0; }
+  .arch .node { border: 2px solid #9aa6b8; border-radius: 10px; padding: 14px 10px; text-align: center; background: #fff; font-size: 14px; }
+  .arch .node b { display: block; color: var(--ink); }
+  .arch .arrow { text-align: center; color: var(--brand); font-size: 22px; font-weight: 700; }
+  @media (max-width: 760px) { .arch { grid-template-columns: 1fr; } .arch .arrow { transform: rotate(90deg); } }
+
+  details { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 10px 0; background: #fff; }
+  summary { cursor: pointer; font-weight: 600; }
+  .q { font-weight: 600; margin: 18px 0 4px; }
+  .note { color: var(--muted); font-size: 14px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .pill { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Kimi 协同台 · 使用说明书</h1>
+<p class="sub">DSH 本地插件 · 包名 <code>dsh-use-kimi</code> · 插件 id <code>dsh-use-kimi</code> · 路由前缀 <code>/kimi/api</code> · 版本 0.2.0</p>
+
+<div class="card analogy">
+  <b>一句话：</b>它把「Kimi Code」这间外包工作室接进了 DSH 的右侧栏——你能看见工作室里每个人在干什么、花了多少额度、卡在哪一步，并且能在 DSH 里直接派活、叫停、批条子。
+</div>
+
+<h2>1. 先讲个生活类比，30 秒看懂</h2>
+<div class="card">
+  <p>把整套东西想成一家<strong>外包工作室</strong>：</p>
+  <ul>
+    <li><b>Kimi Code（KAP 服务）</b>＝ 工作室本身。它在你自己电脑上跑，接单、干活、写文件，都要经过它。</li>
+    <li><b>KAP 令牌（server.token）</b>＝ 工作室的门禁卡。只有拿着它的人才能进门下单、看进度。<strong>这张卡只放在 DSH 的后台（Host）手里</strong>，浏览器里的面板永远看不到它。</li>
+    <li><b>本插件</b>＝ 装在 DSH 办公室墙上的<strong>监控屏 + 对讲机</strong>。监控屏（面板）只连自家办公室的线路（同源 <code>/kimi/api</code>），由后台小哥（Host）去工作室取画面、传话。</li>
+    <li><b>审批卡</b>＝ 工作室干到「要动你文件 / 要跑命令」时举起的<strong>签字板</strong>。只有你签「批准」它才动手；签「拒绝」，它这一笔就不落纸（文件真的不会出现）。</li>
+  </ul>
+  <p class="note">关键点：监控屏本身没有门禁卡，它只是「看后台小哥转播的画面」。所以就算有人拿到面板的网页代码，也进不了工作室。</p>
+</div>
+
+<h2>2. 第一次使用：编号步骤</h2>
+<ol>
+  <li><b>确认插件已装。</b>DSH 里打开「插件」页，能看到「Kimi 协同台」。安装命令（给开发/维护用）：<code>plugin_manager install_bundle</code>（target 填本目录绝对路径）。</li>
+  <li><b>看左侧栏。</b>左侧「全局面板」里会多出一行带 K 图标的「协同台」，点它，右侧主区域打开面板。</li>
+  <li><b>看顶部状态。</b>绿色「在线 · 实时」表示已连上 Kimi 服务；红色「未连接」表示没找到服务（此时右上角会出现「连接」按钮，点一下即可；若开了「自动拉起」，它也会自己把服务拉起来）。</li>
+  <li><b>看左列额度。</b>5 小时 / 7 天两条进度条，配「正常 / 偏紧 / 告急」压力档。绿色正常时用默认主力模型；偏紧时建议换 <code>k3-256k</code>；告急就先停手。</li>
+  <li><b>点一个会话。</b>左列「会话」列表点任意一条，右列就显示它的完整时间线：你的话、Kimi 的思考、工具调用、回复，逐条实时刷新。点过之后会「钉住」这个会话（「跟随最新」会关闭）。</li>
+  <li><b>发一句话。</b>右列底部输入框打字，按「发送」。想打断就按「停止」；想中途补一句方向就按「纠偏」。</li>
+  <li><b>遇到签字板。</b>如果这个会话是「人工审批」模式，Kimi 要写文件/跑命令时会弹卡片，显示工具名、动作、目标路径、过期时间；点「批准 / 拒绝 / 取消」。</li>
+  <li><b>开新会话。</b>左列「+ 新建」→ 填标题、工作目录（可留空）、模型、审批模式 → 「创建」。</li>
+</ol>
+
+<h2>3. 界面长什么样（CSS 线框图）</h2>
+<div class="wire">
+  <div class="bar"><span>Kimi 协同台</span><span>v2.7.3 · 在线 · 实时 · ⟳ ⚡ ⚙</span></div>
+  <div class="body">
+    <div class="left">
+      <div class="box hi">额度卡：5 小时 43% / 7 天 54%<br>压力：正常</div>
+      <div class="box">会话 378 &nbsp; + 新建</div>
+      <div class="box">已固定 / 跟随最新（开关）</div>
+      <div class="box">● 会话 A &nbsp; 2m completed</div>
+      <div class="box">● 会话 B &nbsp; 16m completed</div>
+      <div class="box">● 会话 C &nbsp; now interrupted</div>
+    </div>
+    <div class="right">
+      <div class="box">会话标题 ————— 工作目录</div>
+      <div class="box">turn #0&nbsp;[completed]&nbsp;15s</div>
+      <div class="box">你：请创建 approval-probe.txt…</div>
+      <div class="box">思考过程 · 592 chars</div>
+      <div class="box warn2">审批卡：待审批 · Write · 路径 · 过期时间 · [批准][拒绝][取消]</div>
+      <div class="box">Write 工具卡（参数 JSON / 输出 / 红色失败原因）</div>
+      <div class="box">KIMI：未创建：写入操作被拒绝。</div>
+      <div class="box">→ 会话名 &nbsp; [发送] [纠偏] [停止]</div>
+    </div>
+  </div>
+</div>
+
+<h2>4. 它到底怎么连上的（架构小图）</h2>
+<div class="arch">
+  <div class="node"><b>浏览器里的面板</b>React · 只访问同源 <code>/kimi/api/*</code> · 拿不到 token</div>
+  <div class="arrow">⇄</div>
+  <div class="node"><b>DSH Host 插件进程</b>持有 server.token · 发现/拉起 KAP · 转发 SSE</div>
+  <div class="arrow">⇄</div>
+  <div class="node"><b>Kimi Code（KAP）</b><code>/api/v1/*</code> REST + <code>/api/v1/ws</code></div>
+</div>
+<div class="card">
+  <p><b>数据怎么流：</b>KAP 的 WebSocket 事件 → Host 原样转发 → 面板用浏览器 <code>EventSource</code> 接收 <code>/kimi/api/events</code> → 面板本地把「turn/item/delta」拼成时间线。</p>
+  <p><b>为什么要自己写 WebSocket 客户端：</b>KAP 的 <code>/api/v1/ws</code> 要求 <code>Authorization: Bearer …</code> 头，而 Node 自带的 <code>WebSocket</code> 不能带自定义头（实测直接 1006 断开）。Host 里因此有一个约 280 行的最小 RFC6455 客户端（<code>lib/ws.js</code>），握手时带上令牌。</p>
+  <p><b>断线了怎么办：</b>Host 每 5 秒做一次健康检查（<code>/api/v1/healthz</code>，免令牌）；WebSocket 断开或轮询失败会立刻把状态改成「未连接」，然后按指数退避重新发现服务，必要时自动执行 <code>kimi web --host 127.0.0.1 --port 0 --no-open</code> 把服务拉起来。</p>
+</div>
+
+<h2>5. 七个功能逐条对照</h2>
+<table>
+  <tr><th>功能</th><th>你能看到 / 能做什么</th><th>状态</th></tr>
+  <tr><td>F1 连接与健康</td><td>顶部在线/版本/端口；未连接红条；断线自动重连、可自动拉起服务</td><td><span class="tag ok">已实测</span></td></tr>
+  <tr><td>F2 会话列表</td><td>标题、活动状态、最后更新、审批待办标记；点开看详情</td><td><span class="tag ok">已实测</span></td></tr>
+  <tr><td>F3 实时时间线</td><td>SSE 推送，逐字增量、思考、工具卡、失败原因；SSE 断时退化为 2 秒轮询</td><td><span class="tag ok">已实测</span></td></tr>
+  <tr><td>F4 审批卡</td><td>仅「人工审批」会话弹卡；批准/拒绝/取消；拒绝后工具不执行、文件不落盘</td><td><span class="tag ok">已实测</span></td></tr>
+  <tr><td>F5 额度与模型</td><td>5h/7d 进度与重置时间、压力分档、分派建议、避开 2x 计费 highspeed</td><td><span class="tag ok">已实测</span></td></tr>
+  <tr><td>F6 操作</td><td>发送、停止、纠偏、新建会话</td><td><span class="tag ok">已实测</span></td></tr>
+  <tr><td>F7 DSH 工具</td><td>6 个工具可直接在 DSH 对话里调用（见下一节）</td><td><span class="tag ok">已实测</span></td></tr>
+  <tr><td>F8 设置</td><td>自动拉起、默认模型、默认审批模式、默认工作目录、刷新间隔、kimi 可执行文件路径</td><td><span class="tag ok">已实测</span></td></tr>
+</table>
+
+<h2>6. 六个工具怎么用</h2>
+<table>
+  <tr><th>工具</th><th>干什么</th><th>示例</th></tr>
+  <tr><td><code>kimi_usage</code></td><td>看在线状态、账号、5h/7d 额度、压力档、建议模型</td><td>直接调用，无参数</td></tr>
+  <tr><td><code>kimi_status</code></td><td>看某个会话最近几个回合、用了哪些工具、最后回复</td><td><code>{"sessionId":"session_xxx","limit":3}</code></td></tr>
+  <tr><td><code>kimi_send</code></td><td>往已有 Kimi 会话发一句话</td><td><code>{"text":"把测试跑一遍"}</code></td></tr>
+  <tr><td><code>kimi_handoff</code></td><td>新建 Kimi 会话并派活；可等它跑完再返回最后回复（面板会标「DSH 派活」）</td><td><code>{"text":"请只回复：ok","wait":true}</code></td></tr>
+  <tr><td><code>kimi_approve</code></td><td>代人审批一张卡（批准/拒绝/取消）</td><td><code>{"decision":"rejected","interactionId":"approval_xxx"}</code></td></tr>
+  <tr><td><code>kimi_cancel</code></td><td>停止某个会话当前回合</td><td><code>{"sessionId":"session_xxx"}</code></td></tr>
+</table>
+<p class="note">「DSH 派活」徽章只出现在由 <code>kimi_handoff</code> / <code>kimi_send</code> 发出的消息上（Host 会给 prompt_id 加 <code>dsh-</code> 前缀，面板据此识别），方便你分清「这句话是我在 DSH 里派的」还是「我在 Kimi 窗口里说的」。</p>
+
+<h2>7. 审批边界（很重要，别误会）</h2>
+<div class="card">
+  <ul>
+    <li><b>只有「人工审批」会话会弹卡。</b>「自动执行」「全放行」会话直接干活，不弹——这是 Kimi 的产品行为，不是插件 bug。</li>
+    <li><b>DSH 里的 ACP 一次性子代理不会弹给人。</b>它按配置自动批准/拒绝，想「人审」只能走 KAP 的 manual 会话。</li>
+    <li><b>拒绝＝这一笔不执行。</b>实测：卡挂起时目标文件不存在，点拒绝后文件仍然不存在，工具卡显示红色「失败」并写明 <code>Tool "Write" was not run because the user rejected the approval request.</code>。</li>
+    <li><b>回合什么时候结束？</b>拒绝会立即生效；Kimi 可能还会用几秒钟解释「我为什么没写」，然后回合正常结束（实测 2–5 秒）。想立刻掐断，按「停止」（实测 2.5 秒内变成 interrupted）。</li>
+    <li><b>卡片过期/已结束</b>（错误码 40902 / 41001 / 41002 / 40404）时，面板提示「审批卡已失效」，不会重试。</li>
+  </ul>
+</div>
+
+<h2>8. 设置与数据存在哪</h2>
+<div class="card">
+  <p>设置文件：<code>~/.dsh/kimi-bridge/settings.json</code>（重启 DSH 后仍在）。</p>
+  <pre>{
+  "autoStart": true,                // 没发现服务时自动拉起
+  "defaultModel": "",               // 空 = 用 Kimi 默认模型
+  "defaultPermissionMode": "manual",// 新建会话默认「人工审批」
+  "defaultCwd": "",                 // 空 = 当前 DSH 会话目录
+  "pollMs": 5000,                   // 会话列表刷新间隔
+  "kimiBin": ""                     // 空 = 自动找 ~/.kimi-code/bin/kimi.exe
+}</pre>
+  <p>插件目录结构：<code>index.js</code>（Host 入口）、<code>client.js</code>（面板）、<code>lib/kap.js</code>（发现/拉起/REST）、<code>lib/ws.js</code>（WebSocket）、<code>lib/hub.js</code>（连接与状态中枢）、<code>lib/routes.js</code>（HTTP/SSE 路由）、<code>lib/tools.js</code>（6 个工具）、<code>lib/settings.js</code>。</p>
+</div>
+
+<h2>9. 已知限制（先说实话）</h2>
+<ul>
+  <li>同一时刻只「盯」一个会话（KAP 的订阅是按会话的，帧里不带会话 id，盯多个会串台）。切会话就换订阅。</li>
+  <li>会话列表是 5 秒轮询一次（不是推送）；列表里新出现的会话最多晚 5 秒才被「跟随最新」发现。</li>
+  <li>不渲染附件/图片/技能详情，只显示文本与工具参数摘要。</li>
+  <li>分叉、归档、导出、多实例选择、远程实例：v0.1 没做（PRD 里属于 v1 或待拍板项）。</li>
+  <li>桌面通知、一键简报未做。</li>
+</ul>
+
+<h2>10. 判断题自测（先想，再点开答案）</h2>
+
+<p class="q">1. 我在「自动执行」会话里让 Kimi 写文件，面板没弹审批卡，是不是插件坏了？</p>
+<details><summary>看答案</summary><p><b>不是。</b>只有「人工审批(manual)」会话才挂起审批；auto / yolo 直接执行，这是 Kimi 的产品行为。面板会明确显示会话的审批模式。</p></details>
+
+<p class="q">2. 我点了「拒绝」，文件还会不会出现？</p>
+<details><summary>看答案</summary><p><b>不会。</b>拒绝后工具不执行、文件不落盘（已实测）；工具卡会标红「失败」。回合可能还会继续几秒来解释原因。</p></details>
+
+<p class="q">3. 浏览器里能看到 KAP 的 server.token 吗？</p>
+<details><summary>看答案</summary><p><b>看不到。</b>token 只在 DSH 的 Host 进程里；面板只调同源 <code>/kimi/api/*</code>。实测插件源码、接口响应、SSE、页面 DOM、浏览器存储里都搜不到该 token。</p></details>
+
+<p class="q">4. Kimi 服务被关掉了，面板会一直显示「在线」吗？</p>
+<details><summary>看答案</summary><p><b>不会。</b>实测杀掉服务约 0.3 秒内变「未连接」；开了自动拉起时约 1.2 秒后自动换新服务恢复「在线」。</p></details>
+
+<p class="q">5. 我在面板里点了「停止」，Kimi 还能继续写文件吗？</p>
+<details><summary>看答案</summary><p><b>不能。</b>停止会取消当前回合（实测 2.5 秒内 turn 变 interrupted、工具中断）。但已经写完的文件不会回滚——停止不是撤销。</p></details>
+
+<p class="q">6. 会话列表里出现一条新会话，为什么面板没立刻跳过去？</p>
+<details><summary>看答案</summary><p><b>列表是 5 秒轮询一次。</b>最多等 5 秒；如果你手动点过某个会话（钉住），「跟随最新」已关闭，就不会自动跳。</p></details>
+
+<h2>11. 验收记录（PRD §11 七条）</h2>
+<table>
+  <tr><th>#</th><th>验收要求</th><th>实测结果</th><th>结论</th></tr>
+  <tr><td>1</td><td>打开面板 2 秒内显示在线、额度、会话；停服务 5 秒内「未连接」，重启自动恢复</td><td>面板打开即有快照与额度；杀进程后 0.3 秒变未连接，1.2 秒后自动拉起新服务恢复在线（截图与日志留档）</td><td><span class="tag ok">通过</span></td></tr>
+  <tr><td>2</td><td>另一个终端用 kimi 发一句，面板 1 秒内出现新回合并逐条刷新</td><td>SSE 实测：提示发出后 56ms 收到首帧，1.05s 收到第一段正文增量，后续逐字刷新</td><td><span class="tag ok">通过</span></td></tr>
+  <tr><td>3</td><td>额度数字与 kap.mjs usage --json 一致，压力档一致</td><td>插件 0.4265 / 0.5433，kap.mjs 0.4265 / 0.5433；压力 normal 一致</td><td><span class="tag ok">通过</span></td></tr>
+  <tr><td>4</td><td>触发审批，点拒绝后工具不执行、文件不落盘、回合很快 idle</td><td>卡挂起时文件不存在；拒绝后文件仍不存在；回合 2–5 秒 idle（模型会先解释拒绝原因）</td><td><span class="tag ok">通过（idle 时间随模型波动）</span></td></tr>
+  <tr><td>5</td><td>kimi_handoff 发起任务，面板出现「DSH 派活」节点并可看到回合与最终回答</td><td>实测创建「DSH 派活验证」会话，面板显示「DSH 派活」徽章 + 思考 + 回复 <code>handoff-ok</code></td><td><span class="tag ok">通过</span></td></tr>
+  <tr><td>6</td><td>面板 DOM 不含 token；/kimi/api/* 未授权访问被拒</td><td>源码/接口/SSE/DOM/存储搜不到 token；跨源请求返回 403 <code>{"error":"cross-origin request rejected"}</code></td><td><span class="tag ok">通过</span></td></tr>
+  <tr><td>7</td><td>重启 DSH 后插件自动加载、设置保留</td><td>插件已装进 profile 且 enabled/active；插件重载后设置从磁盘恢复。未真正重启整个 DSH 客户端（会中断会话），此项按「重载插件」验证</td><td><span class="tag warn">部分验证，如实说明</span></td></tr>
+</table>
+
+<h2>12. 出问题先看这里</h2>
+<table>
+  <tr><th>现象</th><th>先做什么</th></tr>
+  <tr><td>顶部红色「未连接」</td><td>点右上「连接」。若仍不行：终端跑 <code>kimi web --host 127.0.0.1 --port 0 --no-open --log-level error</code>，再点「连接」。检查设置里「自动拉起」是否开启。</td></tr>
+  <tr><td>提示 403 / provider.auth_error</td><td>Kimi 账号并发上限，等几十秒再试，不要连续点发送。</td></tr>
+  <tr><td>审批卡点不动 / 提示已失效</td><td>卡片可能已过期或被别处处理（错误码 40902/41001/41002/40404）。刷新面板重看，不重复点。</td></tr>
+  <tr><td>改了面板文案不生效</td><td>Client 支持热更新，保存后页面会自己刷新；若没刷新，手动刷新浏览器。Host 改动（lib/*.js）需要在插件页禁用再启用插件。</td></tr>
+</table>
+
+<p class="note" style="margin-top:40px">— 本说明书随插件一起放在 <code>docs/GUIDE.html</code>，离线可打开，无外部依赖。 —</p>
+</main>
+</body>
+</html>

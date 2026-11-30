@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-use-kimi
+      name: 'dsh-use-kimi'
+      config: {}

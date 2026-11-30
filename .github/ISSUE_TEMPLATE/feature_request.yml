@@ -1,0 +1,36 @@
+name: 功能建议
+description: 提一个改进想法
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先确认它不在 README 的「已知限制」里（导出、分叉、归档、多实例、远程实例、桌面通知、一键简报属于 v0.2 明确不做的范围）。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么问题
+      description: 描述场景，不要只写「优化一下 UI」。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望的方案
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 影响范围
+      options:
+        - 面板视觉 / 交互
+        - 审批与安全
+        - 会话与时间线
+        - 额度与模型
+        - 工具（kimi_*）
+        - 文档
+        - 其他
+    validations:
+      required: true

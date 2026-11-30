@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Kimi 协同台",
+    "description": "直连本机 Kimi Code（KAP）的实时协同面板：会话列表、流式时间线、人工审批、额度与模型、交棒工具。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "name": "dsh-use-kimi",
+  "version": "0.2.0",
+  "description": "Kimi 协同台 — a DeepSeek Harness (DSH) plugin that bridges the local Kimi Code (KAP) service into a live sidebar panel and six agent tools.",
+  "type": "module",
+  "main": "index.js",
+  "license": "MIT",
+  "author": "facadefish",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/facadefish/dsh-use-kimi.git"
+  },
+  "homepage": "https://github.com/facadefish/dsh-use-kimi#readme",
+  "bugs": {
+    "url": "https://github.com/facadefish/dsh-use-kimi/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "kimi",
+    "kimi-code",
+    "kap",
+    "agent",
+    "sidebar"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}
