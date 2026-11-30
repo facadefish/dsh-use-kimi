@@ -20,8 +20,12 @@
     "deepseek-harness",
     "kimi",
     "kimi-code",
+    "kimi-cli",
+    "kimi-k3",
     "kap",
-    "agent",
+    "deepseek",
+    "ai-agent",
+    "approval",
     "sidebar"
   ],
   "engines": {
