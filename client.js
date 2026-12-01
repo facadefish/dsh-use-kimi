@@ -332,7 +332,7 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------- styles
     // 只用 --dsw-alias-*：这是宿主主题唯一承诺的稳定接口，写死颜色会在暗色/亮色切换时破相。
     const CSS = `
-.kb-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.kb-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.55;-webkit-font-smoothing:antialiased}
 .kb-root *{box-sizing:border-box}
 .kb-head{display:flex;align-items:center;gap:9px;padding:0 14px;height:48px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);flex:none}
 .kb-brand{display:flex;align-items:center;gap:8px;min-width:0}
@@ -1695,6 +1695,83 @@ window.__ModuleLoader__.load({
       }
     }
 
+
+    /**
+     * 让面板自己撑满宿主给的可见区域。
+     *
+     * 为什么需要它：宿主把插件面板塞进 main 槽时，外层容器的高度并不总是「确定值」。
+     * 一旦某一层变成 auto（窗口刚变过尺寸、抽屉/全局面板切换的中间态），
+     * 我们身上那句 height:100% 就会退化成「按内容算高」——
+     * 内容少的时候塌成只剩顶栏，内容多的时候又会把整页撑出滚动条。
+     *
+     * 做法参照 Kimi 自己的 webui：外壳先钉死一个确定高度（position:fixed + 100dvh），
+     * 里面的每一栏再 min-height:0 + flex。我们没法改宿主外壳，
+     * 就退一步：量一次「宿主真实给的高度」，不可信时用视口兜底，写回内联高度。
+     */
+    function useFillHeight() {
+      // 用 state 存节点：首次加载态和正常态是两棵不同的 DOM，节点会整个换掉。
+      // 只靠 useRef + 空依赖，effect 只会在第一次挂载时跑一遍，换了节点就再也不会量。
+      const [el, setEl] = useState(null)
+      const ref = useCallback((node) => setEl(node), [])
+      useEffect(() => {
+        if (!el) return undefined
+        let raf = 0
+        let timer = 0
+        let dead = false
+        const measureHost = () => {
+          // 跳过 display:contents 的包装层（它没有自己的盒子），找第一个真实的容器。
+          let node = el.parentElement
+          while (node && node !== document.body) {
+            const style = window.getComputedStyle(node)
+            if (style.display !== 'contents') return node.getBoundingClientRect().height
+            node = node.parentElement
+          }
+          return 0
+        }
+        const apply = () => {
+          raf = 0
+          timer = 0
+          if (dead) return
+          const rect = el.getBoundingClientRect()
+          const room = Math.round(window.innerHeight - Math.max(0, Math.round(rect.top)))
+          if (room < 240) return // 窗口本来就极矮时不要硬撑，交给正常文档流
+          const hostHeight = measureHost()
+          // 宿主给的高度可信（>=240 且不超过视口太多）就用宿主的；否则用视口兜底。
+          const target = hostHeight >= 240 && hostHeight <= room + 2 ? Math.round(hostHeight) : room
+          el.style.height = target + 'px'
+        }
+        // 后台标签页里 requestAnimationFrame 会被完全挂起（浏览器不渲染），
+        // 只排 rAF 的话面板在后台打开时就永远量不到高度。可见时用 rAF 合并多次触发，
+        // 不可见时退化成 setTimeout，保证「一挂载就量一次」。
+        const schedule = () => {
+          if (dead || raf || timer) return
+          if (document.visibilityState === 'visible') raf = window.requestAnimationFrame(apply)
+          else timer = window.setTimeout(apply, 0)
+        }
+        apply() // 先同步量一次：挂载那一刻就要有确定高度，不能等下一帧
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+        if (observer) {
+          observer.observe(el)
+          const host = el.parentElement
+          if (host) observer.observe(host)
+        }
+        window.addEventListener('resize', schedule)
+        document.addEventListener('visibilitychange', schedule)
+        const viewport = window.visualViewport
+        if (viewport) viewport.addEventListener('resize', schedule)
+        return () => {
+          dead = true
+          if (raf) window.cancelAnimationFrame(raf)
+          if (timer) window.clearTimeout(timer)
+          if (observer) observer.disconnect()
+          window.removeEventListener('resize', schedule)
+          document.removeEventListener('visibilitychange', schedule)
+          if (viewport) viewport.removeEventListener('resize', schedule)
+        }
+      }, [el])
+      return ref
+    }
+
     // ---------------------------------------------------------------- panel
     function KimiPanel(props) {
       const t = props && props.t ? props.t : (key) => ZH[key] || key
@@ -1713,6 +1790,7 @@ window.__ModuleLoader__.load({
       const nearBottomRef = useRef(true)
       const lastSessionRef = useRef(null)
       const itemSigRef = useRef(0)
+      const rootRef = useFillHeight()
 
       const session = timeline.session
       const agent = timeline.agent
@@ -1927,7 +2005,7 @@ window.__ModuleLoader__.load({
       if (!snap) {
         return h(
           'div',
-          { className: 'kb-root' },
+          { className: 'kb-root', ref: rootRef },
           h('style', null, CSS),
           header,
           bootError
@@ -2189,7 +2267,7 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'kb-root' },
+        { className: 'kb-root', ref: rootRef },
         h('style', null, CSS),
         header,
         status !== 'online'

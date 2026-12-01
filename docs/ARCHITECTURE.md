@@ -156,6 +156,19 @@ ctx.tools.register({
 5. **组件**：`KimiPanel`（壳）、`TopBar`、`UsageCard`、`SessionList`、`Timeline`、`TurnView`、`ItemView`、`ToolCard`、`ApprovalCard`、`Composer`、`SettingsSheet`、`CreateSheet`、`EmptyState` 等。
 6. **注册**：`ctx.locale.register(NS, 'zh'/'en', …)`、`ctx.slots.inject('sidebar.panellist', …)`、`ctx.slots.inject('main', …)`。
 
+### 高度与布局：为什么面板要自己量高度
+
+宿主把面板放进 `main` 槽时，外层容器的高度**不总是确定值**：窗口刚刚变过尺寸、抽屉与全局面板切换的中间态、极矮窗口，都会让某一层变成 `auto`。这时面板身上的 `height:100%` 会退化成「按内容算高」——内容少就塌成一条 48px 顶栏，内容多就把整页撑出滚动条。
+
+`useFillHeight()` 就是兜底：
+
+1. 用 ref 回调加 `useState` 记住根节点，节点被替换（首屏加载态 → 正常态）后会重新跑一遍；
+2. 挂载时**同步**量一次（不等下一帧），并监听 `ResizeObserver`、`window.resize`、`visualViewport.resize`、`visibilitychange`；
+3. 量法：`room = 视口高度 - 面板顶边`。宿主给的高度 ≥240 且不超过 `room`，就用宿主的；否则用 `room` 兜底；
+4. 结果写成内联像素高度，`height:100%` 只作为脚本未生效时的退路。
+
+Kimi 自带 webui 用的是更彻底的做法：外壳 `position:fixed` 加 `100dvh`，每层 `min-height:0` 加 `overflow` 裁剪。我们改不了宿主外壳，所以退一步只保证自己的根节点高度确定。
+
 ### 加一个面板视图
 
 1. 在 `client.js` 里加组件；
