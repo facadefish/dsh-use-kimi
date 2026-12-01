@@ -15,3 +15,6 @@ server.token
 Thumbs.db
 .idea/
 .vscode/
+
+# 本机资产库接入文件（含本机绝对路径，不随仓库发布）
+AGENTS.md
