@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Kimi Bridge",
-    "description": "Live bridge to the local Kimi Code (KAP) service: sessions, streaming timeline, manual approvals, quota and handoff tools.",
+    "title": "Kimi Workbench",
+    "description": "A live workbench over the local Kimi Code (KAP) service: sessions, streaming timeline, manual approvals, quota and handoff tools.",
     "detail": "docs/DETAIL.md"
   }
 }

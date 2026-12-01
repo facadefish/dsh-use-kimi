@@ -48,7 +48,7 @@ DSH 和 Kimi 原本是两条互相看不见的流水线。这个插件把它们�
 
 ## 设置与数据
 
-- 设置：`~/.dsh/kimi-bridge/settings.json`
+- 设置：`~/.dsh/dsh-use-kimi/settings.json`（v0.1 的 `~/.dsh/kimi-bridge/` 仍可被读取一次）
 - 不写 profile 的 `package.json` / `cordis.patch.yml`，不在 profile 目录跑包管理器。
 - 路由前缀 `/kimi/api`（全局唯一；重复会让整棵插件树启动失败，所以注册都在 `ctx.effect` 内并返回清理）。
 

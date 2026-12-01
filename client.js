@@ -1,5 +1,5 @@
 /**
- * client.js — Kimi 协同台 / Kimi Bridge (browser half)
+ * client.js — Kimi 协同台 / Kimi Workbench (browser half)
  *
  * 职责边界（为什么这样切）：
  *   - 这个文件永远看不到 KAP token。它只调用同源 `/kimi/api/*`，token 只存在于 Host 进程。
@@ -177,8 +177,8 @@ window.__ModuleLoader__.load({
       'time.dayShort': '{n} 天',
     }
     const EN = {
-      'entry.label': 'Bridge',
-      'app.title': 'Kimi Bridge',
+      'entry.label': 'Workbench',
+      'app.title': 'Kimi Workbench',
       'status.online': 'online',
       'status.connecting': 'connecting',
       'status.offline': 'offline',
@@ -278,7 +278,7 @@ window.__ModuleLoader__.load({
       'form.defaults': 'Defaults for new sessions',
       'form.advanced': 'Advanced',
       'form.autoStart': 'Start the Kimi service when no instance answers',
-      'form.autoStartHint': 'When off, the bridge only connects to an already-running service.',
+      'form.autoStartHint': 'When off, this plugin only connects to an already-running service.',
       'form.defaultModel': 'Default model',
       'form.defaultMode': 'Approval mode for new sessions',
       'form.defaultCwd': 'Default working directory',
@@ -297,7 +297,7 @@ window.__ModuleLoader__.load({
       'form.modeLabel': 'Approval mode',
       'form.modeHint': 'Only "manual" sessions suspend tool calls for a human.',
       'error.title': 'Request failed',
-      'error.boot': 'Cannot reach Kimi Bridge',
+      'error.boot': 'Cannot reach Kimi Workbench',
       'error.bootHint': 'The plugin route may not be ready yet, or DSH is restarting. Reload, or check the Kimi service.',
       'error.concurrent': 'Concurrent request limit reached; this message was not sent and your draft was kept. Retry after another task finishes.',
       'empty.connecting': 'Connecting to Kimi Code…',

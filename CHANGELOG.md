@@ -2,6 +2,22 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 0.2.1 — 2026-12-01
+
+一次「把名字真正统一、把发布打通」的收尾版本。功能与 0.2.0 相同，变化全部集中在命名、文档与分发。
+
+### 变更
+
+- **命名统一**：英文侧 UI 与文档从「Kimi Bridge」统一为「Kimi Workbench」（sidebar entry、面板标题、启动失败提示、英文 README 标题）。
+- **设置目录迁移**：设置从 `~/.dsh/kimi-bridge/` 迁到 `~/.dsh/dsh-use-kimi/`。读取时若新路径不存在会自动回退读旧文件一次，写入永远走新路径，升级不会丢设置。
+- **安装方式补齐**：README 中英文都新增「从 npm 安装」（`dsh plugin --profile web add dsh-use-kimi`），不再要求先克隆仓库。
+- **发布渠道**：开始向 npm 与 DSH 插件市场（awesome-dsh-plugin 目录）分发，仓库补充 `screenshots.json` 与 PNG 图标资源。
+
+### 文档
+
+- `docs/GUIDE.html` 的版本口径由 v0.1 更新为 v0.2。
+- 设置路径在 README / DETAIL / GUIDE 三处同步更新。
+
 ## 0.2.0 — 2026-11-30
 
 以真实用户视角评审（首次使用 / 日常高频 / 异常失败三类场景）后的一次体验重做。功能能力不退化，重点修「操作可信度」与「高频效率」。

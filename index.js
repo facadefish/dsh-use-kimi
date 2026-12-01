@@ -1,5 +1,5 @@
 /**
- * index.js — Kimi 协同台 / Kimi Bridge (host half)
+ * index.js — Kimi 协同台 / Kimi Workbench (host half)
  *
  * What lives here and why:
  *   - exactly one `Hub` instance owns the KAP connection for the whole host process. Two

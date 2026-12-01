@@ -2,7 +2,7 @@
 
 <img src="icon.svg" alt="dsh-use-kimi — Kimi Code plugin for DeepSeek Harness" width="112">
 
-# dsh-use-kimi
+# dsh-use-kimi · Kimi Workbench
 
 **Bridge your local Kimi Code into DeepSeek Harness: a live sidebar panel plus six agent tools.**
 
@@ -16,7 +16,7 @@
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![GitHub stars](https://img.shields.io/github/stars/facadefish/dsh-use-kimi?style=flat-square&label=%E2%98%85&color=08c)](https://github.com/facadefish/dsh-use-kimi/stargazers)
 
-<img src="docs/images/panel.png" alt="Kimi Bridge sidebar panel in DeepSeek Harness: usage card, session list, live timeline and approval card" width="100%">
+<img src="docs/images/panel.png" alt="Kimi Workbench sidebar panel in DeepSeek Harness: usage card, session list, live timeline and approval card" width="100%">
 
 <sub>Real v0.2 screenshot; account nickname and quota numbers are masked.</sub>
 
@@ -91,13 +91,23 @@ That creates three daily annoyances:
 **Option B — use the UI**
 
 1. DSH sidebar → **Plugins** → **Add plugin** → pick this directory.
-2. Confirm **Kimi Bridge / dsh-use-kimi** appears and is enabled.
+2. Confirm **Kimi Workbench / dsh-use-kimi** appears and is enabled.
 
-No restart needed. A **Kimi Bridge** entry shows up under the sidebar's global panels.
+**Option C — install from npm (no clone)**
+
+1. Add the package to your DSH profile (`web` by default — use your own):
+   ```bash
+   dsh plugin --profile web add dsh-use-kimi
+   ```
+2. Restart DSH, or confirm **Kimi Workbench / dsh-use-kimi** is enabled in the plugin manager.
+
+> You can also open **Plugins → Discover** in DSH and install `dsh-use-kimi` with one click once the marketplace entry is live.
+
+No restart needed. A **Workbench** entry shows up under the sidebar's global panels.
 
 ### First run
 
-1. Open **Kimi Bridge** from the sidebar.
+1. Open **Workbench** from the sidebar.
 2. The first open discovers KAP; if it is not running and auto-start is on, the plugin spawns `kimi web --host 127.0.0.1 --port 0 --no-open --log-level error`.
 3. "Online · live" in the header means connected; recent sessions appear on the left.
 4. To try approvals: create a **manual** session, ask it to write a file, and the approval card appears. Reject it — the file is never written.
@@ -163,7 +173,7 @@ DSH:  → follow up with kimi_status or the timeline
 
 ## Configuration
 
-Settings live in `~/.dsh/kimi-bridge/settings.json` (kept from v0.1 so upgrades keep your config):
+Settings live in `~/.dsh/dsh-use-kimi/settings.json` (the v0.1 path `~/.dsh/kimi-bridge/` is still read once; the next save writes the new one):
 
 ```json
 {
@@ -229,7 +239,7 @@ No. It only talks to your local KAP service — no telemetry, no external report
 
 - [x] v0.1 — discovery, session list, live timeline, approvals, usage, six tools
 - [x] v0.2 — P0 trust fixes, search/pagination, load earlier turns, first-load states, read-only offline snapshot
-- [ ] Publish to the DSH plugin marketplace and npm
+- [x] v0.2.1 — terminology unified, settings directory migrated, published to npm and the DSH plugin marketplace
 - [ ] Parallel multi-session subscriptions (blocked on KAP frame session ids)
 - [ ] Attachment and image previews
 

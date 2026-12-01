@@ -123,7 +123,7 @@
 <main>
 
 <h1>Kimi 协同台 · 使用说明书</h1>
-<p class="sub">DSH 本地插件 · 包名 <code>dsh-use-kimi</code> · 插件 id <code>dsh-use-kimi</code> · 路由前缀 <code>/kimi/api</code> · 版本 0.2.0</p>
+<p class="sub">DSH 本地插件 · 包名 <code>dsh-use-kimi</code> · 插件 id <code>dsh-use-kimi</code> · 路由前缀 <code>/kimi/api</code> · 版本 0.2.1</p>
 
 <div class="card analogy">
   <b>一句话：</b>它把「Kimi Code」这间外包工作室接进了 DSH 的右侧栏——你能看见工作室里每个人在干什么、花了多少额度、卡在哪一步，并且能在 DSH 里直接派活、叫停、批条子。
@@ -230,7 +230,7 @@
 
 <h2>8. 设置与数据存在哪</h2>
 <div class="card">
-  <p>设置文件：<code>~/.dsh/kimi-bridge/settings.json</code>（重启 DSH 后仍在）。</p>
+  <p>设置文件：<code>~/.dsh/dsh-use-kimi/settings.json</code>（重启 DSH 后仍在）。</p>
   <pre>{
   "autoStart": true,                // 没发现服务时自动拉起
   "defaultModel": "",               // 空 = 用 Kimi 默认模型
@@ -247,7 +247,7 @@
   <li>同一时刻只「盯」一个会话（KAP 的订阅是按会话的，帧里不带会话 id，盯多个会串台）。切会话就换订阅。</li>
   <li>会话列表是 5 秒轮询一次（不是推送）；列表里新出现的会话最多晚 5 秒才被「跟随最新」发现。</li>
   <li>不渲染附件/图片/技能详情，只显示文本与工具参数摘要。</li>
-  <li>分叉、归档、导出、多实例选择、远程实例：v0.1 没做（PRD 里属于 v1 或待拍板项）。</li>
+  <li>分叉、归档、导出、多实例选择、远程实例：v0.2 仍没做（PRD 里属于 v1 或待拍板项）。</li>
   <li>桌面通知、一键简报未做。</li>
 </ul>
 
