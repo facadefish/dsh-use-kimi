@@ -1,6 +1,6 @@
 {
   "name": "dsh-use-kimi",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Kimi 协同台 — a DeepSeek Harness (DSH) plugin that bridges the local Kimi Code (KAP) service into a live sidebar panel and six agent tools.",
   "type": "module",
   "main": "index.js",
@@ -29,7 +29,8 @@
     "sidebar"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
   },
   "exports": {
     ".": "./index.js",

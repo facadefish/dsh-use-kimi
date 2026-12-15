@@ -2,6 +2,15 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 0.2.3 — 2026-12-15
+
+DSH 0.3 兼容性版本。
+
+### 变更
+
+- **声明宿主范围**：`engines.dsh` 改为 `>=0.2.2-rc.1 <0.4.0-0`，DSH 0.3 启动时的兼容性预检能正确判断本插件受支持，而不是按“无声明”放行。
+- 在真实 DSH 0.3.0-rc.2（Web，隔离 profile）上复核：`/kimi/api/state` 返回在线状态，KAP 连接、SSE、六个工具与侧栏面板均正常；0.3 仍提供 `dsh-client-ui-conversation` 与 `dsh-client-ui-sidebar-right`，客户端注入无需改动。
+
 ## 0.2.2 — 2026-12-01
 
 修复面板在极矮或高度不确定的容器里塌成一条顶栏的问题。
