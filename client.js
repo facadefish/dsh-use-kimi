@@ -726,6 +726,13 @@ window.__ModuleLoader__.load({
       const ms = Date.parse(iso || '')
       if (!ms) return ''
       const diff = Date.now() - ms
+      if (diff < 0) {
+        const remaining = -diff
+        if (remaining < 60000) return t('time.second').replace('{n}', String(Math.ceil(remaining / 1000)))
+        if (remaining < 3600000) return t('time.minute').replace('{n}', String(Math.ceil(remaining / 60000)))
+        if (remaining < 86400000) return t('time.hourShort').replace('{n}', String(Math.ceil(remaining / 3600000)))
+        return t('time.dayShort').replace('{n}', String(Math.ceil(remaining / 86400000)))
+      }
       if (diff < 60000) return t('time.now')
       if (diff < 3600000) return t('time.min').replace('{n}', String(Math.floor(diff / 60000)))
       if (diff < 86400000) return t('time.hour').replace('{n}', String(Math.floor(diff / 3600000)))

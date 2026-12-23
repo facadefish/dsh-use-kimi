@@ -74,8 +74,8 @@ That creates three daily annoyances:
 ### Requirements
 
 1. **Kimi Code ≥ 2.7**, signed in (anything that can run `kimi web`).
-2. **DeepSeek Harness** installed, Web UI reachable (default `http://127.0.0.1:3080`).
-3. **Node.js ≥ 20** (the one bundled with DSH is fine).
+2. **DeepSeek Harness** installed, Web UI reachable (default `http://127.0.0.1:3080`). This plugin declares `>=0.2.2-rc.5 <0.4.0-0` and has been audited against the **0.3.0-rc.4** source.
+3. **Node.js ≥ 20** for the plugin; DSH 0.3's own runtime requirement takes precedence.
 
 ### Install
 
@@ -252,6 +252,7 @@ No. It only talks to your local KAP service — no telemetry, no external report
 | [Guide (HTML, Chinese)](docs/GUIDE.html) | First contact: analogies, numbered steps, wireframes, self-check quiz, acceptance log |
 | [Plugin details](docs/DETAIL.md) | DSH users: connection, panel, approval boundaries, limitations |
 | [Architecture](docs/ARCHITECTURE.md) | Contributors: layout, modules, extension points |
+| [DSH compatibility](docs/COMPATIBILITY.md) | Users and maintainers: 0.3.0-rc.4 API audit and verification |
 | [Changelog](CHANGELOG.md) | Everyone: what changed per release |
 | [Contributing](CONTRIBUTING.md) | Anyone filing issues or PRs |
 
@@ -281,10 +282,11 @@ dsh-use-kimi/
 There is no build step: DSH's module loader loads `client.js` directly — source is the artifact.
 
 ```bash
-# syntax checks (no dependencies)
+# tests and syntax checks (no dependencies)
+npm test
 node --check index.js
 for f in lib/*.js; do node --check "$f"; done
-node -e "new Function(require('fs').readFileSync('client.js','utf8'))"
+node --check client.js
 ```
 
 After changing host code, disable and re-enable the plugin to hot-reload; editing `client.js` triggers DSH's client HMR.

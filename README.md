@@ -74,8 +74,8 @@ DSH 和 Kimi Code 原本是两条互相看不见的流水线：一边是你在�
 ### 前置条件
 
 1. **Kimi Code ≥ 2.7**，已登录（能运行 `kimi web` 即可）。
-2. **DeepSeek Harness** 已安装，能打开 Web 界面（默认 `http://127.0.0.1:3080`）。
-3. **Node.js ≥ 20**（用 DSH 自带运行时即可）。
+2. **DeepSeek Harness** 已安装，能打开 Web 界面（默认 `http://127.0.0.1:3080`）。本插件声明支持 `>=0.2.2-rc.5 <0.4.0-0`，并已按 **0.3.0-rc.4** 源码复核。
+3. **Node.js ≥ 20**；DSH 0.3 自身的运行时要求以宿主为准。
 
 ### 安装
 
@@ -252,6 +252,7 @@ DSH：→ kimi_status / 时间线里看到结果
 | [使用说明书（HTML）](docs/GUIDE.html) | 第一次接触：类比、编号步骤、线框图、判断题自测、验收记录 |
 | [插件详情](docs/DETAIL.md) | DSH 用户：连接方式、面板、审批边界、已知限制 |
 | [架构说明](docs/ARCHITECTURE.md) | 二次开发者：目录结构、关键模块、扩展方式 |
+| [DSH 兼容性](docs/COMPATIBILITY.md) | 用户与维护者：0.3.0-rc.4 接口审计与验证记录 |
 | [更新记录](CHANGELOG.md) | 所有人：每个版本改了什么 |
 | [贡献指南](CONTRIBUTING.md) | 想提 Issue / PR 的人 |
 
@@ -281,10 +282,11 @@ dsh-use-kimi/
 没有构建步骤：`client.js` 由 DSH 的模块加载器直接加载，源码即产物。
 
 ```bash
-# 语法检查（无依赖）
+# 测试与语法检查（无依赖）
+npm test
 node --check index.js
 for f in lib/*.js; do node --check "$f"; done
-node -e "new Function(require('fs').readFileSync('client.js','utf8'))"
+node --check client.js
 ```
 
 改 Host 代码后，用插件管理器「禁用再启用」即可热重载；改 `client.js` 会触发 DSH 的 client HMR 自动刷新。
