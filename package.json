@@ -2,8 +2,12 @@
   "name": "dsh-use-kimi",
   "version": "0.2.3",
   "description": "Kimi 协同台 — a DeepSeek Harness (DSH) plugin that bridges the local Kimi Code (KAP) service into a live sidebar panel and six agent tools.",
+  "icon": "./icon.svg",
   "type": "module",
   "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
   "license": "MIT",
   "author": "facadefish",
   "repository": {
@@ -35,6 +39,7 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -51,6 +56,7 @@
     "screenshots.json"
   ],
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

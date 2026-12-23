@@ -2,6 +2,19 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 未发布
+
+### 兼容与修复
+
+- 按 DSH 0.3.0-rc.4 源码逐项复核 Host、Client、bundle、locale 与工具 API；补充 `dsh.manifestVersion`、根图标和 patch 导出，兼容性结论见 `docs/COMPATIBILITY.md`。
+- 修复显式 `defaultCwd` 被 DSH 当前工作目录覆盖的问题；现在仅在该设置为空时回退到 DSH 目录。
+- 修复插件停止后异步发现仍可能重建 KAP 连接，以及已删除/归档会话被“加载更多”缓存重新带回列表的问题。
+- 修复未来的额度重置时间被显示成“刚刚后重置”的问题。
+
+### 工程
+
+- 新增零依赖 `node:test` 测试，覆盖上述回归与额度窗口纯函数；`npm test` 可直接运行。
+
 ## 0.2.3 — 2026-12-15
 
 DSH 0.3 兼容性版本。
