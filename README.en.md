@@ -212,7 +212,7 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 
 - **v0.4.0**: ACP mainline, right-side collaboration panel, five tools, approval cards, explicit safe mode, read-only usage.
 - **v0.4.1**: `kimi_followup` same-thread follow-up tool (`kimi_handoff` no longer exposes `kind`); resend revision / attempt records; transactional config switching with read-back and partial-failure rollback, panel distinguishes actual vs pending values; tool trace merges out-of-order updates, expandable details, truncation markers and budget limits.
-- **v0.5.0 (current)**: diagnostics/self-check (7 read-only checks + panel report); optional KAP cross-device session import (off by default, explicit import, rollback on `session/load` failure); installer and parallel multi-session subscription remain later work.
+- **v0.5.0 (current)**: diagnostics/self-check (7 read-only checks + panel report); optional KAP cross-device session import (off by default, explicit import, rollback on `session/load` failure); bundled installer; parallel multi-session subscription feasibility verified (independent threads/sessions run independently, SSE isolated per session).
 - **Not planned**: using Kimi as the DSH main model; browsing all Kimi Code sessions; multi-account systems.
 
 <a id="development"></a>

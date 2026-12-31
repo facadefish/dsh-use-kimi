@@ -1,8 +1,8 @@
 # NOTES
 
-状态：`0.5.0` 已实现、待复审与提交——v0.4.1 已收口（多轮复审 PASS，提交链至 `acc5f7b`）；v0.5.0 完成 B1「诊断与自检」（`GET /kimi/api/selfcheck` 7 项只读检查 + 面板卡片）与 B2「KAP 可选续接」（默认关闭，显式开启后只读列出本机 `kimi web` 会话并导入为协同线程；必须 `session/load` 成功回放，失败回滚，绝不 `session/new` 新建替代）。`npm test` 65/65 通过，尚未提交。v0.4.0/v0.4.1 已推送（`44af76f`、`acc5f7b`），尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
+状态：`0.5.0` 已实现、待最终复审与提交——v0.4.1 已收口（多轮复审 PASS，提交链至 `acc5f7b`）；v0.5.0 完成 B1「诊断与自检」（`GET /kimi/api/selfcheck` 7 项只读检查 + 面板卡片）与 B2「KAP 可选续接」（默认关闭，显式开启后只读列出本机 `kimi web` 会话并导入为协同线程；必须 `session/load` 成功回放，失败回滚，绝不 `session/new` 新建替代），并完成安装器与同会话并行线程。`npm test` 77/77 通过；本地提交 `cb1fc4e` 后另有复审修复未提交。v0.4.0/v0.4.1 已推送（`44af76f`、`acc5f7b`），尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
 目标：把本机 Kimi Code 作为副服务和评审模型接入 DSH（ACP `kimi acp` 子进程），右侧「Kimi 协同」清单展示交给 Kimi 什么、进度与返回结果，侧栏审批/追问/编辑重发/看额度；不接 DSH 主模型、不浏览全部 Kimi Code 会话。
-下次：1) 同步 README/README.en/COMPATIBILITY/ARCHITECTURE/GUIDE/CHANGELOG 的 0.5.0 口径并提交；2) 交 Kimi 复审 B1+B2；3) 修完复审项后做真实 DSH Web 验收（隔离 `DSH_HOME`；真实 Kimi 受账号并发限制时如实验证并记录）；4) 打标签 / GitHub Release 并更新 web profile 依赖；5) 另立版本做安装器与并行多会话订阅。
+下次：1) 交 Kimi 复审本轮修复（S6 诊断越权/进程树、并发导入、回放边界、token 脱敏、文档口径）；2) 复审 PASS 后提交并推送；3) 打标签 / GitHub Release 并更新 web profile 依赖；4) 账号并发限制恢复后补真实 `kimi acp` 端到端复验（隔离 `DSH_HOME`）。
 技能：无
 最后决定：ACP（`kimi acp` 子进程）为主通道，KAP 仅可选的只读额度来源 + 可选显式会话导入，不自动拉起 `kimi web`；KAP 导入必须成功 `session/load` 并接收回放，失败回滚且绝不 `session/new` 新建替代；不暴露审批工具（审批只走同源面板路由 `POST /kimi/api/permissions/:id/resolve`）；主 Agent 工具 6 个：`kimi_handoff`/`kimi_followup`/`kimi_status`/`kimi_wait`/`kimi_cancel`/`kimi_usage`；默认模式显式 `session/set_mode('default')` 并回读，不一致 fail closed，`auto`/`yolo` 仅用户明确切换；线程配置在线切换需逐项回读、部分失败回滚，忙碌/离线仅存期望值下次生效；线程/任务存 `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`，设置存 `~/.dsh/dsh-use-kimi/settings.json`（`DSH_USE_KIMI_HOME` 可覆盖，旧 KAP 键忽略）；`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`；自实现 ACP 客户端保持零第三方依赖，客户端无 JSX 无构建；不做 DSH MCP 转发给 Kimi。
 更新日期：2027-01-01

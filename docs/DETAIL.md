@@ -1,6 +1,6 @@
-# Kimi 协同台 · 详细说明（v0.4.1）
+# Kimi 协同台 · 详细说明（v0.5.0）
 
-`dsh-use-kimi` 把本机 **Kimi Code** 作为副服务和评审模型接入 DeepSeek Harness（DSH ≥ 0.4.0-rc.2）。主通道是 **ACP**（`kimi acp` 子进程）；KAP（`kimi web`）只作为可选的只读额度来源。
+`dsh-use-kimi` 把本机 **Kimi Code** 作为副服务和评审模型接入 DeepSeek Harness（DSH ≥ 0.4.0-rc.2）。主通道是 **ACP**（`kimi acp` 子进程）；KAP（`kimi web`）是可选能力：只读额度来源 + 可选的显式会话导入（导入后仍走 ACP `session/load` 续接）。
 
 > 第一次使用请看配套的[使用说明书](GUIDE.html)：生活类比、编号步骤、CSS 线框图、判断题自测。
 
@@ -109,4 +109,4 @@ DSH 0.4 的 Connectors 可以从 `~/.kimi-code/mcp.json` 只读导入 MCP 服务
 
 - **为什么没有 `kimi_approve` 工具？** 审批必须由人决定；模型即使被诱导也无法替用户放行。
 - **`auto`/`yolo` 会怎样？** 由用户显式切换后才生效，可能自动批准更多操作，面板会显示风险提示。
-- **旧版 v0.2.x 能力去哪了？** KAP 会话浏览、自动拉起 `kimi web`、`kimi_approve`/`kimi_reply`/`kimi_sessions` 工具已移除；跨端续聊等能力在 v0.5.0 规划为可选项。
+- **旧版 v0.2.x 能力去哪了？** KAP 会话浏览、自动拉起 `kimi web`、`kimi_approve`/`kimi_reply`/`kimi_sessions` 工具已移除；跨端续聊在 v0.5.0 已提供，默认关闭。

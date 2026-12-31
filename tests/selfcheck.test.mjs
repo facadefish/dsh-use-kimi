@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -196,6 +197,60 @@ test('selfcheck: invalid settings.json is reported fail without rewriting the fi
     assert.match(byId.settingsDir.summary, /无法解析/u)
     assert.equal(fs.readFileSync(file, 'utf8'), before, 'invalid settings must not be rewritten')
     assert.equal(report.ok, false)
+  } finally {
+    process.env.KIMI_CODE_HOME = oldHome
+    process.env.DSH_USE_KIMI_HOME = oldDshHome
+  }
+})
+
+test('selfcheck: token material from version stderr and ACP error.data is redacted', async () => {
+  const oldHome = process.env.KIMI_CODE_HOME
+  const oldDshHome = process.env.DSH_USE_KIMI_HOME
+  process.env.KIMI_CODE_HOME = makeKimiHome('kimi-leak')
+  process.env.DSH_USE_KIMI_HOME = path.join(root, 'dsh-leak')
+  process.env.FAKE_INIT_ERROR_DATA = '1'
+  try {
+    const report = await runSelfcheck({
+      settings: { kimiBin: fakeKimi, defaultCwd: work },
+      timeouts: { version: 2000, acpInit: 2000, kap: 300 },
+    })
+    const json = JSON.stringify(report)
+    assert.ok(!json.includes('fake-init-access-token'), 'access_token must be redacted')
+    assert.ok(!json.includes('fake-init-server-token'), 'server_token must be redacted')
+    assert.ok(!json.includes('fake-init-token'), 'Authorization bearer value must be redacted')
+    assert.ok(!/Bearer\s+(?!\[redacted\])/i.test(json), 'no raw Bearer value may survive')
+    assert.ok(!/access_token"\s*:\s*"(?!\[redacted\])/.test(json), 'JSON access_token must not survive')
+  } finally {
+    delete process.env.FAKE_INIT_ERROR_DATA
+    process.env.KIMI_CODE_HOME = oldHome
+    process.env.DSH_USE_KIMI_HOME = oldDshHome
+  }
+})
+
+test('selfcheck: a wrapper that exits after spawning a grandchild is tree-swept', { skip: process.platform !== 'win32' }, async () => {
+  const oldHome = process.env.KIMI_CODE_HOME
+  const oldDshHome = process.env.DSH_USE_KIMI_HOME
+  process.env.KIMI_CODE_HOME = makeKimiHome('kimi-tree')
+  process.env.DSH_USE_KIMI_HOME = path.join(root, 'dsh-tree')
+  const bad = path.join(root, 'bad-kimi.cmd')
+  fs.writeFileSync(bad, [
+    '@echo off',
+    'if "%~1"=="--version" (echo fake 0.0.1 & exit /b 0)',
+    'start "" /b cmd /d /s /c "ping -n 1234 127.0.0.1 >nul"',
+    'exit /b 1',
+  ].join('\r\n'))
+  const ps = (script) => {
+    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' })
+  }
+  try {
+    const report = await runSelfcheck({
+      settings: { kimiBin: bad, defaultCwd: work },
+      timeouts: { version: 2000, acpInit: 1500, kap: 300 },
+    })
+    assert.equal(report.ok, false)
+    await new Promise((r) => setTimeout(r, 1200))
+    const found = ps('(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "PING.EXE" -and $_.CommandLine -like "*1234 127.0.0.1*" } | Measure-Object).Count')
+    assert.equal(Number(found.trim()), 0, 'orphaned grandchild must be killed by the tree sweep')
   } finally {
     process.env.KIMI_CODE_HOME = oldHome
     process.env.DSH_USE_KIMI_HOME = oldDshHome

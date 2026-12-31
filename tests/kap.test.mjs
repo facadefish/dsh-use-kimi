@@ -116,6 +116,89 @@ test('failed session/load rolls back and never creates a replacement session', a
   }
 })
 
+
+test('KAP import is invisible until session/load succeeds', async () => {
+  process.env.FAKE_LOAD_DELAY_MS = '250'
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const pending = mgr.importKapThread('sess-importing', { kapSessionId: 'session_kap_slow' })
+    await new Promise((r) => setTimeout(r, 60))
+    const during = mgr.state('sess-importing', {})
+    assert.equal(during.threads.length, 0, 'importing thread must not appear in the active list')
+    assert.equal(during.activeThreadId, null)
+    const result = await pending
+    const after = mgr.state('sess-importing', {})
+    assert.equal(after.threads.length, 1)
+    assert.equal(after.activeThreadId, result.thread.id)
+    await mgr.stop()
+  } finally { delete process.env.FAKE_LOAD_DELAY_MS }
+})
+
+test('KAP-imported thread never falls back to session/new when resume/load fails', async () => {
+  const logFile = path.join(root, 'kap-methods.log')
+  fs.writeFileSync(logFile, '')
+  process.env.FAKE_LOG = logFile
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const result = await mgr.importKapThread('sess-no-new', { kapSessionId: 'session_kap_resume_fail' })
+    const sr = mgr.getSession('sess-no-new')
+    const thread = threads.findThread(sr.store, result.thread.id)
+    const rt = mgr.getRuntime(sr, thread)
+    mgr.stopRuntimeClient(rt, 'test')
+    process.env.FAKE_NO_RESUME = '1'
+    const task = mgr.submitTask('sess-no-new', { threadId: thread.id, prompt: '继续', source: 'panel' }).task
+    await new Promise((r) => setTimeout(r, 800))
+    assert.notEqual(task.status, 'completed', 'imported thread must not complete via a new session')
+    assert.match(String(task.error || ''), /未新建替代会话/u)
+    const methods = fs.readFileSync(logFile, 'utf8').split(/\r?\n/).filter(Boolean)
+    assert.equal(methods.includes('session/new'), false, 'no session/new may be called for an imported thread')
+    await mgr.stop()
+  } finally {
+    delete process.env.FAKE_LOG
+    delete process.env.FAKE_NO_RESUME
+  }
+})
+
+test('concurrent imports of the same KAP session share one load', async () => {
+  process.env.FAKE_LOAD_DELAY_MS = '250'
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const [a, b] = await Promise.all([
+      mgr.importKapThread('sess-concurrent', { kapSessionId: 'session_kap_concurrent' }),
+      mgr.importKapThread('sess-concurrent', { kapSessionId: 'session_kap_concurrent' }),
+    ])
+    assert.equal(a.thread.id, b.thread.id)
+    const state = mgr.state('sess-concurrent', {})
+    assert.equal(state.threads.filter((t) => t.kapSessionId === 'session_kap_concurrent').length, 1)
+    await mgr.stop()
+  } finally {
+    delete process.env.FAKE_LOAD_DELAY_MS
+  }
+})
+
+test('huge replay chunks stay bounded in the read-only replay payload', async () => {
+  process.env.FAKE_LOAD_BIG_REPLAY = '1'
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const result = await mgr.importKapThread('sess-big-replay', { kapSessionId: 'session_kap_big_replay' })
+    const replay = mgr.getThreadReplay('sess-big-replay', result.thread.id)
+    assert.ok(replay.items.length > 0)
+    for (const item of replay.items) {
+      assert.ok(String(item.text || '').length <= 60000, 'each replay item must be bounded')
+      if (item.title) assert.ok(String(item.title).length <= 4000, 'tool titles must be bounded')
+    }
+    assert.ok(JSON.stringify(replay).length <= 200000, 'replay payload must stay bounded')
+    assert.equal(replay.truncated, true)
+    await mgr.stop()
+  } finally {
+    delete process.env.FAKE_LOAD_BIG_REPLAY
+  }
+})
+
 test('routes expose opt-in KAP endpoints and replay without leaking every state payload', () => {
   const routes = fs.readFileSync(path.join(here, '..', 'lib', 'routes.js'), 'utf8')
   assert.match(routes, /\/kimi\/api\/kap\/status/u)

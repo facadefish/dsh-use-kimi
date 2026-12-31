@@ -88,6 +88,14 @@ cd dsh-use-kimi
 dsh plugin --profile web add .
 ```
 
+**方式 C：用自带安装器（少记 CLI 语法）**
+
+```bash
+node bin/install.mjs --profile web          # 链接当前目录
+node bin/install.mjs --profile web --pack   # 先 npm pack 再装 tarball
+node bin/install.mjs --profile web --dry-run --dsh "pnpm dsh"
+```
+
 **方式 C：在 DSH 界面安装**
 
 「插件 → 发现 → 安装」，或「插件 → 本地目录 / 压缩包」。
@@ -214,7 +222,7 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 
 - **v0.4.0**：ACP 主线、右侧协同面板、五工具、审批卡、显式安全模式、只读用量。
 - **v0.4.1**：新增 `kimi_followup` 同线程追问工具（`kimi_handoff` 不再暴露 `kind`）；重发版本/执行次数记录；模型/思考/模式切换改为事务式回读并支持部分失败回滚，界面区分实际生效与待生效；工具轨迹支持乱序合并、展开详情、截断标记与预算控制。
-- **v0.5.0（当前）**：诊断与自检（7 项只读检查 + 面板报告）；可选 KAP 跨端会话续接（默认关闭，显式导入，`session/load` 失败回滚）；安装器与并行多会话订阅留待后续。
+- **v0.5.0（当前）**：诊断与自检（7 项只读检查 + 面板报告）；可选 KAP 跨端会话续接（默认关闭，显式导入，`session/load` 失败回滚）；自带安装器；并行多会话订阅可行性已验证（独立线程/会话各自运行，SSE 按会话隔离）。
 - **不做**：在 DSH 主 Agent 中接入 Kimi 主模型；浏览全部 Kimi Code 会话；多账号体系。
 
 <a id="development"></a>

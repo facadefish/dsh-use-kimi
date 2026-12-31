@@ -4,7 +4,7 @@
 
 ## 0.5.0 — 未发布
 
-完整版（B1 诊断与自检 + B2 可选 KAP 续接；安装器与并行多会话订阅仍在后续版本）。
+完整版（B1 诊断与自检 + B2 可选 KAP 续接 + 安装器 + 并行多会话订阅）。
 
 ### 新增
 
@@ -13,10 +13,12 @@
 - **只读与保密保证**：自检不创建 `settings` 目录、不改写 `settings.json`、不拉起 `kimi web`；报告不含 token、凭据内容或 Authorization 头（`tests/selfcheck.test.mjs` 覆盖）。
 - **KAP 可选续接（默认关闭）**：设置里开启 `kapContinuationEnabled` 后，面板可只读列出本机 `kimi web` 的 Kimi 会话，并显式选择一个导入为新的协同线程。导入必须成功执行 `session/load` 并接收原会话回放，**失败即回滚，绝不回退到 `session/new` 新建替代会话**；回放内容按 400 项 / 60000 字符上限保存在线程里，可在面板展开查看。
 - **KAP 只读与开关边界**：未开启时 `kapStatus` 返回 `disabled`，`/kimi/api/kap/*` 全部拒绝，不探测、不读取 token、不启动 `kimi web`；开启后只读调用 `/api/v1/sessions` 与 `/api/v1/sessions/<id>`，不向 KAP 发送任何 prompt。
+- **安装器**：`node bin/install.mjs [--profile web] [--pack] [--dry-run] [--dsh "pnpm dsh"]` 把“链接本目录”或“先 npm pack 再装 tarball”的 DSH CLI 命令封装成一条；只委托 `dsh plugin add`，不直接改 DSH 文件。
+- **并行多会话订阅（可行性已验证）**：同一 DSH 会话内不同线程各自持有独立 ACP 子进程与串行泵，可同时运行；SSE 订阅按 DSH 会话隔离，不会把 A 会话的事件发给 B 会话（`tests/parallel.test.mjs` 覆盖）。
 
 ### 验证状态
 
-- `npm test` 65/65 通过（新增 `tests/selfcheck.test.mjs` 4 项、`tests/kap.test.mjs` 5 项、客户端/路由契约 1 项）。
+- `npm test` 77/77 通过（在 v0.4.1 基础上新增 `tests/selfcheck.test.mjs` 6 项、`tests/kap.test.mjs` 9 项、`tests/install.test.mjs` 4 项、`tests/parallel.test.mjs` 2 项及客户端/路由契约）。
 
 ## 0.4.1 — 2027-01-01
 

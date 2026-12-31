@@ -10,10 +10,13 @@
  *   FAKE_THINKING_LIE=1    -> set_config_option accepts thinking but reports the old value
  *   FAKE_NO_RESUME=1       -> session/resume and session/load fail
  *   FAKE_NO_INIT=1         -> never answer `initialize` (handshake timeout test)
+ *   FAKE_INIT_ERROR_DATA=1 -> answer initialize with an error carrying token-like data
+ *   FAKE_SPAWN_CHILD=1     -> spawn a grandchild, write its PID, then exit (process-tree test)
  *   FAKE_LOG=<file>        -> append every incoming JSON-RPC method name (one per line)
  */
 import readline from 'node:readline'
 import fs from 'node:fs'
+import { spawn } from 'node:child_process'
 
 // The self-check runs `<kimi> --version` (read-only). Keep the fake executable usable for
 // both the version probe and the ACP server role.
@@ -25,6 +28,14 @@ if (process.argv.includes('--version')) {
 const env = process.env
 if (env.FAKE_PID_FILE) {
   try { fs.writeFileSync(env.FAKE_PID_FILE, String(process.pid)) } catch { /* ignore */ }
+}
+if (env.FAKE_SPAWN_CHILD === '1') {
+  try {
+    const child = spawn('cmd.exe', ['/d', '/s', '/c', 'ping -n 60 127.0.0.1'], { detached: true, stdio: 'ignore', windowsHide: true })
+    child.unref()
+    if (env.FAKE_CHILD_PID_FILE) fs.writeFileSync(env.FAKE_CHILD_PID_FILE, String(child.pid))
+  } catch { /* ignore */ }
+  setTimeout(() => process.exit(1), 120)
 }
 const sessions = new Map()
 let nextSession = 1
@@ -59,7 +70,7 @@ rl.on('line', (line) => {
   }
   handleRequest(msg.id, msg.method, msg.params || {}).then(
     (result) => send({ jsonrpc: '2.0', id: msg.id, result }),
-    (err) => send({ jsonrpc: '2.0', id: msg.id, error: { code: err.code || -32000, message: err.message } }),
+    (err) => send({ jsonrpc: '2.0', id: msg.id, error: { code: err.code || -32000, message: err.message, ...(err.data !== undefined ? { data: err.data } : {}) } }),
   )
 })
 
@@ -146,6 +157,11 @@ async function handleRequest(id, method, params) {
   switch (method) {
     case 'initialize':
       if (env.FAKE_NO_INIT === '1') return new Promise(() => {})
+      if (env.FAKE_INIT_ERROR_DATA === '1') {
+        const e = err(-32000, 'initialize failed: Authorization: Bearer fake-init-token')
+        e.data = { access_token: 'fake-init-access-token', detail: 'server_token=fake-init-server-token' }
+        throw e
+      }
       return {
         protocolVersion: 1,
         agentCapabilities: { loadSession: true },
@@ -161,12 +177,33 @@ async function handleRequest(id, method, params) {
     case 'session/resume':
     case 'session/load': {
       if (env.FAKE_NO_RESUME === '1') throw err(-32603, 'resume not supported by fake server')
+      if (method === 'session/load' && env.FAKE_LOAD_DELAY_MS) await new Promise((r) => setTimeout(r, Math.max(0, Number(env.FAKE_LOAD_DELAY_MS) || 0)))
       let s = sessions.get(params.sessionId)
       if (!s) {
         s = { sid: params.sessionId, cwd: params.cwd, mode: 'auto', model: 'k3.2-flash', thinking: 'high', flaked: false, promptCount: 0 }
         sessions.set(params.sessionId, s)
       }
       if (method === 'session/load' && env.FAKE_LOAD_REPLAY !== '0') {
+        if (env.FAKE_LOAD_BIG_REPLAY === '1') {
+          notify('session/update', {
+            sessionId: s.sid,
+            update: { sessionUpdate: 'agent_message_chunk', messageId: 'big-1', content: { type: 'text', text: 'x'.repeat(180000) } },
+          })
+          for (let i = 0; i < 30; i += 1) {
+            notify('session/update', {
+              sessionId: s.sid,
+              update: { sessionUpdate: 'agent_message_chunk', messageId: 'big-1', content: { type: 'text', text: 'y'.repeat(5000) } },
+            })
+          }
+          notify('session/update', {
+            sessionId: s.sid,
+            update: {
+              sessionUpdate: 'tool_call', toolCallId: 'big-tool', title: 'T'.repeat(5000),
+              kind: 'execute', status: 'completed',
+              content: [{ type: 'content', content: { type: 'text', text: 'z'.repeat(180000) } }],
+            },
+          })
+        }
         notify('session/update', {
           sessionId: s.sid,
           update: { sessionUpdate: 'user_message_chunk', messageId: 'replay-m1', content: { type: 'text', text: 'KAP 里的旧问题' } },

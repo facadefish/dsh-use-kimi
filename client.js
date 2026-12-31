@@ -189,6 +189,7 @@ window.__ModuleLoader__.load({
       'btn.kap.import': '导入为新线程',
       'btn.kap.refresh': '刷新状态',
       'msg.kap.imported': '已导入 KAP 会话（原会话内容已回放）',
+      'msg.kap.importedEmpty': '已接入 KAP 会话（该会话没有可回放的历史内容）',
       'label.replay': '导入前的对话回放',
       'label.replay.open': '查看回放',
       'label.replay.close': '收起回放',
@@ -357,6 +358,7 @@ window.__ModuleLoader__.load({
       'btn.kap.import': 'Import as new thread',
       'btn.kap.refresh': 'Refresh status',
       'msg.kap.imported': 'KAP session imported (original conversation replayed)',
+      'msg.kap.importedEmpty': 'KAP session attached (it has no replayable history)',
       'label.replay': 'Conversation replay (pre-import)',
       'label.replay.open': 'Show replay',
       'label.replay.close': 'Hide replay',
@@ -1317,7 +1319,10 @@ window.__ModuleLoader__.load({
         try {
           const data = await apiPost('/kap/import', { sessionId: sid, kapSessionId: kapChoice })
           applyStateResponse(data, sid)
-          flash(tt('msg.kap.imported', '已导入 KAP 会话（原会话内容已回放）'))
+          const replayCount = data && typeof data.replayCount === 'number' ? data.replayCount : 0
+          flash(replayCount > 0
+            ? tt('msg.kap.imported', '已导入 KAP 会话（原会话内容已回放）')
+            : tt('msg.kap.importedEmpty', '已接入 KAP 会话（该会话没有可回放的历史内容）'))
           setKapSessions([])
           setKapChoice('')
         } catch (err) {
