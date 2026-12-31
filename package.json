@@ -1,12 +1,12 @@
 {
   "name": "dsh-use-kimi",
-  "version": "0.2.4",
-  "description": "Kimi 协同台 — a DeepSeek Harness (DSH) plugin that bridges the local Kimi Code (KAP) service into a live sidebar panel and six agent tools.",
+  "version": "0.4.0",
+  "description": "Kimi 协同台 — DeepSeek Harness (DSH) 插件：把本机 Kimi Code 通过 ACP 作为只读副服务接入右侧栏，提供任务交办、额度用量、流式进度、人工审批与结果回看。",
   "icon": "./icon.svg",
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test tests/*.test.mjs"
   },
   "license": "MIT",
   "author": "facadefish",
@@ -24,17 +24,12 @@
     "deepseek-harness",
     "kimi",
     "kimi-code",
-    "kimi-cli",
-    "kimi-k3",
-    "kap",
-    "deepseek",
-    "ai-agent",
-    "approval",
+    "acp",
     "sidebar"
   ],
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.2-rc.5 <0.5.0-0"
+    "dsh": ">=0.4.0-rc.2 <0.5.0-0"
   },
   "exports": {
     ".": "./index.js",
@@ -64,7 +59,6 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-sidebar-right"
       ]
     }

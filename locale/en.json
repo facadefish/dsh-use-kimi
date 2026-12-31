@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Kimi Workbench",
-    "description": "A live workbench over the local Kimi Code (KAP) service: sessions, streaming timeline, manual approvals, quota and handoff tools.",
+    "description": "Kimi Code as an ACP side service in the right sidebar: hand off tasks, watch progress and results, answer approvals, see quota usage. No session browser, no Kimi web server.",
     "detail": "docs/DETAIL.md"
   }
 }

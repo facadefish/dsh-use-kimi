@@ -1,198 +1,121 @@
-# 架构说明
+# 架构说明（v0.4.0）
 
-面向想改代码的人。读完后你应该知道：哪段代码负责什么、数据从 Kimi 到面板经过哪几层、加一个功能要动哪些文件。
+## 总览
 
-## 两半：Host 与 Client
-
-DSH 插件由两个独立进程边界组成：
-
-| 半 | 文件 | 运行位置 | 能做什么 | 不能做什么 |
-| --- | --- | --- | --- | --- |
-| Host | `index.js` + `lib/*` | DSH 服务端（Node） | 读 token、连 KAP、注册 HTTP 路由与工具、维护状态 | 不能渲染 React |
-| Client | `client.js` | 浏览器（DSH Web） | 渲染侧栏与主面板、调用同源 `/kimi/api/*`、消费 SSE | 不能读文件、不能拿 token |
-
-`index.js` 在 `apply(ctx)` 里创建一个 `Hub` 实例，然后用三个 `ctx.effect` 注册：Hub 生命周期、路由、工具。所有注册都返回清理函数，插件禁用/卸载时 socket、定时器、SSE 连接、路由、工具全部释放。
-
-```js
-export const name = 'dsh-use-kimi'
-export const inject = ['webServer', 'tools']
+```
+┌──────────────────────────── 浏览器（DSH Web） ────────────────────────────┐
+│  client.js  ──「Kimi 协同」右侧栏 tab（slot sidebar.right.pane.tab）       │
+│     │  GET /kimi/api/state、/events (SSE)   POST /tasks、/permissions      │
+└─────┼──────────────────────────────────────────────────────────────────────┘
+      │ 同源 fetch（Origin 校验）
+┌─────▼──────────────────────────── DSH Host（Cordis 插件 dsh-use-kimi）────┐
+│  index.js  apply(ctx)                                                      │
+│   ├─ routes.js   /kimi/api/* 前缀路由 ──▶ manager                          │
+│   ├─ tools.js    ctx.tools.register × 5（kimi_handoff/status/wait/cancel/usage）│
+│   └─ manager.js  线程/任务状态机、队列、审批、SSE 广播、空闲回收            │
+│        ├─ threads.js  ~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json 读写  │
+│        ├─ acp.js      spawn `kimi acp`，JSON-RPC over stdio，反向 RPC 处理   │
+│        ├─ usage.js    读取本机运行中 kimi web 的只读 OAuth 接口             │
+│        └─ settings.js ~/.dsh/dsh-use-kimi/settings.json                     │
+└──────────────────────────────────────┬─────────────────────────────────────┘
+                                       │ stdio JSON-RPC (ACP)
+                                       ▼
+                                kimi acp 子进程（每线程一个，按需启动）
+                                       │ HTTPS
+                                       ▼
+                                Kimi 模型服务（含权限规则）
 ```
 
-`inject` 只声明真正必需的服务：`webServer`（挂路由）和 `tools`（注册工具）。工作目录、locale 等都是可选读取。
+## 模块职责
+
+| 文件 | 职责 | 关键点 |
+| :--- | :--- | :--- |
+| `index.js` | Cordis 入口；`name='dsh-use-kimi'`，`inject=['webServer','tools','sessions']`；创建 manager，`ctx.effect` 管理 start/stop、路由、工具 | 不导出 Config（零依赖），设置走自己的文件 |
+| `lib/acp.js` | 最小 ACP 客户端：初始化握手、JSON-RPC 请求/通知、反向请求处理、进程生命周期 | Windows `.cmd` 经 `cmd.exe /d /s /c` 启动；退出/超时/解析错误使待决请求失败并回调 `onExit`；`session/request_permission` 交给上层挂起 |
+| `lib/manager.js` | 领域核心：会话状态（按 DSH 会话懒加载）、线程增删改选、任务排队与执行、等待器、审批挂起与结算、SSE 广播、空闲回收、工具调用辅助 | 同一线程串行；任务状态机 `queued → running → completed/failed/cancelled/interrupted`，`waiting_permission` 挂在运行任务上；重启把残留 `running` 置 `interrupted` |
+| `lib/threads.js` | 线程/任务持久化与纯函数视图（`persist`、`startAttempt`、`applySessionUpdate` 等） | 文件按 `dshSessionId` 分文件；原子写（临时文件 + rename）；保留最近若干线程/任务 |
+| `lib/settings.js` | 设置规范化、读取/保存/局部更新 | `ACG_MODES`/`THINKING_LEVELS` 白名单；旧 KAP 键忽略；`DSH_USE_KIMI_HOME` 覆盖根目录；旧位置回退 |
+| `lib/usage.js` | 只读额度查询与轮询缓存 | 不写 token、不拉起 `kimi web`；不可用时 `available:false` + reason；stale 标记 |
+| `lib/routes.js` | `/kimi/api/*` 请求解析、JSON 响应、Origin 校验、路由分发 | 前缀 `register({kind:'prefix', path:'/kimi/api'})`；SSE 订阅集合 |
+| `lib/tools.js` | 五个工具定义（参数 schema、输出渲染、执行） | 一律 `exec.agent.id` 绑定会话；无审批工具 |
+| `client.js` | 右侧栏 tab 与面板 UI | 无 JSX/构建：`React.createElement` + 模板 CSS；`location.hash` 无关；监听 SSE 刷新任务卡 |
+| `locale/zh.json`、`locale/en.json` | 插件市场元信息（名称/描述） | 文案版本与 package.json 一致 |
+| `cordis.patch.yml` | 插件 bundle 的 Cordis 补丁（注入/启用） | — |
 
 ## 数据流
 
-```
-Kimi Code (kimi web, 127.0.0.1:<随机端口>)
-   │  REST /api/v1/*            WS /api/v1/ws（Authorization: Bearer <token>）
-   ▼                             ▼
-lib/kap.js (发现/拉起/REST)   lib/ws.js (最小 RFC6455 客户端)
-   └────────────┬────────────────┘
-                ▼
-            lib/hub.js
-   连接状态 · 会话缓存 · 单会话订阅 · 事件归并
-                │
-        ┌───────┴────────┐
-        ▼                ▼
- lib/routes.js      lib/tools.js
- /kimi/api/*        六个 kimi_* 工具
-        │
-        ▼ SSE（event: state / sessions / usage / frame / watch / notice）
-   浏览器 client.js
-   时间线归约 reduceFrame · 组件渲染
-```
+### 一次 `kimi_handoff`（默认异步）
 
-关键点：
+1. 工具 `execute(args, exec)` → `manager.submitTask(exec.agent.id, {...})`。
+2. `manager` 加载/创建该 DSH 会话状态与当前线程；无 cwd 时按 `ctx.sessions.get(dshSessionId)?.header.cwd` → `defaultCwd` → `process.cwd()` 解析。
+3. 任务入线程队列（`queued`），`pump()` 在空闲时启动：
+   - 无 ACP 客户端则 `ensureClient`：`new AcpClient(...)` → `start()`（`initialize` + spawn）→ `session/new`（或 `session/resume`）→ `session/set_mode('default')` → 校验 → 应用线程 config（model/thinking/mode 覆盖，若指定）。
+   - `startAttempt` 记录尝试；发送 `session/prompt`（任务 prompt 拼装为带 `## 任务` 等标题的文本）。
+4. Kimi 流式 `session/update` → `manager.onSessionUpdate` → `applySessionUpdate` 更新任务（文本/思考/工具/计划/用量），并通过 `broadcast` 推送 `delta`/`tool`/`plan`/`task` 等 SSE 事件。
+5. 若 Kimi 发 `session/request_permission` → `manager` 挂起审批（任务 `waiting_permission`，记录 `pendingPermissions`，推送 `task` 事件），此时不回包。
+6. 面板 POST `/permissions/:id/resolve` → `resolvePermission` 校验 `optionId` 属于该请求的 options → 回包 → 任务恢复 `running`。
+7. `session/prompt` 返回 `{stopReason}` → 任务 `completed`（或按 stopReason/异常标 `failed`/`cancelled`/`interrupted`）；`settleWaiters` 唤醒 `kimi_wait` / `waitForTask` 的等待者。
+8. 工具若带 `wait`，调用 `waitTaskForTool` 等待并返回；超时只返回 `timedOut:true`。
 
-- **token 不跨进程边界**。浏览器只拿到已经脱敏的 `state` 快照与 KAP 原始帧（帧里没有 token）。
-- **WS 按会话订阅**：`Hub` 同时只 `subscribe` 一个会话（`watchSid`）。切换会话时先 `unsubscribe` 旧会话再订阅新会话；`item`/`turn` 帧不带会话 id，所以只能用单订阅避免歧义。
-- **SSE 是广播**：`Hub.emit()` 把事件写给所有连接的 `res`；每个浏览器页面一个 SSE 连接。
-- **时间线归约在前端**：Host 不解析 item 语义，只转发；`reduceFrame()` 把 `turns` / `turn` / `item` / `item_delta` / `item_updated` / `interaction` / `notice` 折叠成 `{turns:[{ordinal,status,items:[]}]}`。
+### 面板与事件
 
-## Host 模块
+- `GET /kimi/api/state` 返回 `{ok, dshSessionId, settings, connection, threads, thread, tasks, pendingPermissions, usage}`。
+- 面板挂一条 `EventSource('/kimi/api/events')`，按事件 `sessionId` 过滤；`task` 事件驱动任务卡刷新，`delta` 流式追加文本，`state`/`settings`/`usage` 更新顶栏。
+- 主 Agent 提交任务时，`client.js` 的全局 SSE 监听在当前 `sidebarRight.mounted` 等于该 DSH 会话时自动 `openTab('kimi-collaboration', {params:{sessionId}})`。
 
-### `lib/kap.js`
+### 重启与恢复
 
-| 导出 | 职责 |
-| --- | --- |
-| `readToken()` | 读 `~/.kimi-code/server.token` |
-| `readInstances()` | 读 `~/.kimi-code/server/instances/*.json`，按 `product`/`started_at` 排序 |
-| `probeKap(origin, token)` | `GET /api/v1/kap.md`，200 才算活 |
-| `probeHealth(origin)` | `GET /api/v1/healthz`（免 token），用于廉价存活检查 |
-| `discover()` | 遍历实例，返回第一个活的 `{origin, token, meta}` |
-| `spawnServer(binPath)` | `kimi web --host 127.0.0.1 --port 0 --no-open --log-level error`，detached |
-| `discoverOrStart(opts)` | 轮询发现；必要时拉起并等 25 秒 |
-| `class KapApi` | `request(path, {method, body})` 解 `{code,msg,data}` 信封；`code !== 0` 抛 `KapError` |
+- Host 启动时 `manager.start()` 读入各会话文件，把上次未完成任务标 `interrupted`；等待者不跨重启保留。
+- 下一次任务发现线程有 `acpSessionId` 时尝试 `session/resume`；失败则 `session/new`，任务时间线收到 `notice`。
+- 进程空闲回收（`idleMinutes`）只结束子进程，不删线程与任务历史。
 
-`KapError` 带 `code` 与 `status`；`40902 / 41001 / 41002 / 40404` 会被上层标记为「卡片失效」。
+## 存储格式
 
-### `lib/ws.js`
+`~/.dsh/dsh-use-kimi/threads/<safe(dshSessionId)>.json`：
 
-Node 的 `WebSocket` 不能带自定义请求头，而 KAP 的 `/api/v1/ws` 要求 `Authorization`。所以这里手写了最小 RFC6455：
-
-- 握手：`http.request` + `Connection: Upgrade` / `Upgrade: websocket` / `Sec-WebSocket-Key`；
-- 发送：客户端帧必须加 4 字节掩码；
-- 接收：处理 126/127 扩展长度、分片、`ping(0x9)`→`pong(0xA)`、`close(0x8)`；
-- 暴露 `WsClient`：`connect()` / `send(obj)` / `close()`，未 open 时自动排队。
-
-### `lib/hub.js`
-
-插件的状态机。字段：
-
-```
-status: idle | connecting | online | offline | error
-conn: {origin, version, product, serverId, pid} | null
-api: KapApi | null
-sessions: Session[]        sessionsTotal / sessionsHasMore / sessionsToken
-usage / user / models      缓存的 REST 数据
-watchSid / follow          当前订阅的会话、是否跟随最新
-ws / wsOpen / lastFrameAt  WS 连接与最后收帧时间
-sse: Map<id, res>          所有 SSE 客户端
+```json
+{
+  "version": 1,
+  "dshSessionId": "…",
+  "activeThreadId": "thr_…",
+  "threads": [
+    {
+      "id": "thr_…",
+      "title": "评审方案",
+      "acpSessionId": "…",
+      "cwd": "C:/project",
+      "config": { "model": "", "thinking": "", "mode": "default" },
+      "modes": { "currentModeId": "default", "availableModes": ["default", "plan", "auto", "yolo"] },
+      "configOptions": [ … ],
+      "status": "idle",
+      "createdAt": 0, "updatedAt": 0,
+      "tasks": [ { "id": "task_…", "seq": 1, "kind": "handoff", "title": "…", "prompt": "…",
+                   "context": "…", "source": "agent", "status": "completed", "attempt": 1,
+                   "attempts": [ { "attempt": 1, "createdAt": 0, "startedAt": 0, "endedAt": 0,
+                                   "status": "completed", "resultText": "…", "error": null } ],
+                   "resultText": "…", "thinkingText": "…", "tools": [], "plan": [],
+                   "error": null, "stopReason": "end_turn", "usage": { "used": 0, "size": 0 } } ]
+    }
+  ]
+}
 ```
 
-定时器：`pollTimer`（会话列表，默认 5s）、`usageTimer`（额度，60s）、`healthTimer`（5s）、`heartbeatTimer`（15s）、`reconnectTimer`（指数退避，上限 30s）。
+实际字段以 `lib/threads.js` 为准；文件采用临时文件 + rename 原子替换，避免半写。
 
-对外方法（路由与工具都用它们）：
+## 生命周期
 
-- `start()` / `stop()`：生命周期。
-- `connect({force})`：发现 + 连 WS + 刷新会话/额度/模型/用户。
-- `snapshot()`：`/kimi/api/state` 的内容（全部脱敏）。
-- `setWatch(sid, {follow})`：切换订阅。
-- `timeline(sid, {before, limit})`：读单会话的时间线、待审批项。
-- `createSession()` / `sendPrompt()` / `steer()` / `cancel()` / `answerInteraction()`。
-- `waitIdle(sid, {timeoutMs})`：轮询 `:wait`，供 `kimi_send` / `kimi_handoff` 使用。
-- `usageWindows()` / `pressure()` / `suggestions()`：额度与压力档位。
-- `loadMoreSessions()` / `searchSessions(q)`：列表分页与搜索（KAP 全局搜索关闭时本地过滤）。
+- `index.js apply(ctx)`：
+  - 创建 `KimiManager`（读设置）。
+  - `ctx.effect(() => { manager.start(); return () => manager.stop() })`。
+  - `ctx.effect(() => registerRoutes(ctx, manager))`。
+  - `ctx.effect(() => registerTools(ctx, manager))`。
+- `manager.stop()`：取消空闲定时器，通知所有等待者失败/取消，向 ACP 子进程发送 `session/close`/`session/cancel` 并结束进程树，关闭用量轮询。
+- 插件停用/卸载后不应残留 `kimi acp` 子进程；管理器对 `ctx.on('dispose')` 等生命周期由 `ctx.effect` 返回的 disposer 触发。
 
-### `lib/routes.js`
+## 设计取舍
 
-`registerRoutes(ctx, hub)` 用 `ctx.webServer.register({kind:'prefix', path:'/kimi/api', handler})` 注册一个前缀路由。所有响应都是 JSON（SSE 除外）。路由清单：
-
-| 方法 | 路径 | 作用 |
-| --- | --- | --- |
-| GET | `/kimi/api/state` | 全量状态快照 |
-| GET | `/kimi/api/events` | SSE 事件流 |
-| POST | `/kimi/api/connect` | 强制重连 |
-| POST | `/kimi/api/refresh` | 刷新会话/额度/用户 |
-| POST | `/kimi/api/watch` | 切换订阅（`sessionId` 或 `auto`） |
-| GET | `/kimi/api/sessions` | 会话列表（`?q=` 搜索） |
-| POST | `/kimi/api/sessions` | 新建会话 |
-| POST | `/kimi/api/sessions/more` | 加载下一页会话 |
-| GET | `/kimi/api/sessions/:sid/timeline` | 时间线（`?before=` 翻页） |
-| POST | `/kimi/api/sessions/:sid/prompt` | 发送 |
-| POST | `/kimi/api/sessions/:sid/steer` | 纠偏 |
-| POST | `/kimi/api/sessions/:sid/cancel` | 停止 |
-| POST | `/kimi/api/sessions/:sid/approval` | 回答审批 |
-| GET/POST | `/kimi/api/settings` | 读/写设置 |
-
-安全：`sameOrigin()` 校验 `Origin` 与 `Host` 一致（无 `Origin` 的 curl 放行），否则 403；`readBody()` 限制 1MB。
-
-### `lib/tools.js`
-
-六个工具都用普通对象注册（不依赖 `@deepseek-ai/dsh-tools`）：
-
-```js
-ctx.tools.register({
-  name: 'kimi_usage',
-  description: '...',
-  parameters: { type: 'object', properties: {}, additionalProperties: false },
-  output: { schema: { type: 'object', additionalProperties: true }, render: (args, value) => [{ type: 'text', text: renderUsage(value) }] },
-  async execute() { return hub.usageReport() },
-})
-```
-
-## Client 模块（`client.js`）
-
-单文件，`window.__ModuleLoader__.load({ id, factory(require) })`。结构：
-
-1. **词典**：`ZH` / `EN` 两个对象，约 130 个键。
-2. **CSS**：一个 `<style>` 字符串，全部类名 `kb-*`，只用 `--dsw-alias-*` 变量。
-3. **`useBridge()`**：状态与动作的单一来源。
-   - `EventSource('/kimi/api/events')`，监听 `state` / `sessions` / `usage` / `watch` / `frame` / `notice`；
-   - 断线 2.5 秒轮询 `/state` + `/timeline` 兜底；
-   - `loadTimeline(sid, {before, quiet})` 带 `loadSeq` 代次，防旧响应覆盖；
-   - `actions`：`watch` / `send` / `steer` / `stop` / `answer` / `create` / `saveSettings` / `loadMoreSessions` / `searchSessions` / `reconnectLive`。
-4. **`reduceFrame()`**：纯函数，输入当前 `timeline` 与一帧，返回新时间线。
-5. **组件**：`KimiPanel`（壳）、`TopBar`、`UsageCard`、`SessionList`、`Timeline`、`TurnView`、`ItemView`、`ToolCard`、`ApprovalCard`、`Composer`、`SettingsSheet`、`CreateSheet`、`EmptyState` 等。
-6. **注册**：`ctx.locale.register(NS, 'zh'/'en', …)`、`ctx.slots.inject('sidebar.panellist', …)`、`ctx.slots.inject('main', …)`。
-
-### 高度与布局：为什么面板要自己量高度
-
-宿主把面板放进 `main` 槽时，外层容器的高度**不总是确定值**：窗口刚刚变过尺寸、抽屉与全局面板切换的中间态、极矮窗口，都会让某一层变成 `auto`。这时面板身上的 `height:100%` 会退化成「按内容算高」——内容少就塌成一条 48px 顶栏，内容多就把整页撑出滚动条。
-
-`useFillHeight()` 就是兜底：
-
-1. 用 ref 回调加 `useState` 记住根节点，节点被替换（首屏加载态 → 正常态）后会重新跑一遍；
-2. 挂载时**同步**量一次（不等下一帧），并监听 `ResizeObserver`、`window.resize`、`visualViewport.resize`、`visibilitychange`；
-3. 量法：`room = 视口高度 - 面板顶边`。宿主给的高度 ≥240 且不超过 `room`，就用宿主的；否则用 `room` 兜底；
-4. 结果写成内联像素高度，`height:100%` 只作为脚本未生效时的退路。
-
-Kimi 自带 webui 用的是更彻底的做法：外壳 `position:fixed` 加 `100dvh`，每层 `min-height:0` 加 `overflow` 裁剪。我们改不了宿主外壳，所以退一步只保证自己的根节点高度确定。
-
-### 加一个面板视图
-
-1. 在 `client.js` 里加组件；
-2. 在 `KimiPanel` 的右栏分支里加条件；
-3. 如需新数据，先在 Host 的 `hub.snapshot()` 或新路由里提供（**不要在浏览器直接访问 KAP**）。
-
-### 加一个工具
-
-1. 在 `lib/tools.js` 的 `registerTools()` 里加一个 `ctx.tools.register({...})`；
-2. `parameters` 写完整 JSON Schema；`execute` 返回满足 `output.schema` 的对象；
-3. 在 `docs/DETAIL.md` 的工具表里补一行，并在 `CHANGELOG.md` 记一笔。
-
-## 调试
-
-- 看状态：`curl http://127.0.0.1:3080/kimi/api/state`（含 status / wsOpen / watch / usage）。
-- 看事件：`curl -N http://127.0.0.1:3080/kimi/api/events`。
-- 重载 Host：DSH 插件管理器里禁用再启用该插件。
-- 客户端改动：DSH 自带 client HMR，保存 `client.js` 会刷新页面；面板可能被收起，重新点侧栏即可。
-- KAP 原始协议：`~/.kimi-code` 下的实例；插件在 `.scratch/` 里留有 `kap.md` / `openapi.json` / `asyncapi.json`（不随仓库发布）。
-
-## 不变量（改代码时别破坏）
-
-1. **token 不出 Host 进程**：任何新增路由/字段/日志都要检查。
-2. **跨源必须 403**：新路由走同一个 `route()` 入口，不要绕过 `sameOrigin()`。
-3. **所有注册都要能被清理**：`ctx.effect` 返回 disposer。
-4. **单一订阅**：不要在别处再开第二个 WS 或再订阅第二个会话。
-5. **审批结果以服务端回执为准**：前端不得先改状态再请求。
+- **不依赖 `@deepseek-ai/*`**：`index.js` 不 import DSH 运行时包；客户端通过 `window.__ModuleLoader__` 注入 `react`/服务。避免安装时模块解析失败与版本漂移。
+- **自实现 ACP 客户端**：保持零第三方依赖；协议面（请求/通知/反向请求）可控，且 DSH `subagent-acp` 的依赖在 profile 顶层不可用。
+- **线程按 DSH 会话分文件**：删除/归档 DSH 会话后其线程文件仍在磁盘，可人工清理；不同 DSH 会话的线程互不可见。
+- **审批只走 HTTP 同源路由**：与工具解耦，模型无法伪造；`Origin` 校验 + JSON POST。
+- **KAP 只读额度**：不维护 KAP 连接状态与 WS，不自动拉起 `kimi web`，降低失败模式与复杂度。

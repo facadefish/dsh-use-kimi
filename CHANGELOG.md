@@ -2,6 +2,33 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 0.4.0 — 2026-12-31
+
+ACP 主线 + 右侧「协同清单」改造版。
+
+### 新增
+
+- **ACP 客户端**（`lib/acp.js`）：按需 `spawn kimi acp`，`initialize` → `session/new` / `session/resume` → `session/set_mode`（显式 `default` 并回读校验）→ `session/prompt`；处理 `session/update`（文本/思考/工具调用/计划/模式/用量）与反向 RPC（文件读写、终端、权限审批）；空闲回收与进程树结束。
+- **协同线程与任务清单**（`lib/threads.js`、`lib/manager.js`）：按 DSH 会话持久化到 `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`；记录交出的 prompt、尝试历史、Kimi 进度、工具轨迹、返回结果与状态；同线程串行、重启恢复/回退、取消/重试/重发（新尝试）。
+- **右侧「Kimi 协同」面板**（`client.js`）：DSH 0.4 右侧栏 tab（`sidebarRightTabs.register` + `sidebar.right.pane.tab` slot）；任务卡时间线、可编辑重发、审批卡（按 `options[].kind` 渲染、回传原始 `optionId`）、底部输入追问、模型/思考/模式选择、设置区、自动展开定位。
+- **五个模型工具**：`kimi_handoff`（含 `wait` 可选等待）、`kimi_status`、`kimi_wait`（超时如实返回仍在等待）、`kimi_cancel`（只停当前回合）、`kimi_usage`（只读）。
+- **`default` 安全模式回读**：`session/new` 继承的 `auto` 会被显式改为 `default`，回读不一致则 fail closed，不在未知模式下发 prompt。
+- **同源 `/kimi/api/*` 路由**：`state`、`settings`、`usage`、`events`(SSE)、`threads/...`、`tasks/...`、`permissions/:id/resolve`；Origin 校验、请求体上限 1 MB。
+- **只读额度**（`lib/usage.js`）：读取运行中 `kimi web` 的只读 OAuth 接口；离线/未登录返回 `available:false`，不自动拉起 `kimi web`，token 不出 Host。
+- **零依赖测试**：`tests/fake-kimi.mjs` 假 ACP 服务端 + `manager.test.mjs`、`manifest.test.mjs`、`plugin-smoke.test.mjs`（`npm test` 20/20）。
+
+### 移除 / 破坏性变更
+
+- 移除 KAP 主通道：`lib/kap.js`、`lib/ws.js`、`lib/hub.js` 与旧的 KAP 会话浏览面板；插件不再自动拉起 `kimi web`。
+- 移除工具 `kimi_approve`、`kimi_reply`、`kimi_sessions`；不再提供全部 Kimi Code 会话列表。审批只由右侧面板的审批卡回答。
+- 旧 KAP 设置键（`autoStart`、`pollMs`、`defaultPermissionMode`）被忽略；新设置含 `kimiBin`、`defaultModel`、`defaultThinking`、`defaultMode`、`defaultCwd`、`idleMinutes`、`usagePollSeconds`。
+- `engines.dsh` 收紧为 `>=0.4.0-rc.2 <0.5.0-0`（右侧栏 tab 为 DSH 0.4 API，不做旧版降级）；`engines.node >= 20`。
+- 文档全面重写：`README.md`、`README.en.md`、`docs/DETAIL.md`、`docs/ARCHITECTURE.md`、`docs/COMPATIBILITY.md`、`docs/GUIDE.html`。
+
+### 验证状态
+
+- 零额度自动化测试 20/20 通过；真实 `kimi acp` 手测（会话创建、模式设置、prompt 流、写文件审批允许后成功）完成；真实 DSH Web 加载验证与发布待完成，见 `NOTES.md`。
+
 ## 0.2.4 — 2026-12-31
 
 DSH 0.4 兼容性版本。

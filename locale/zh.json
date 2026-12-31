@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Kimi 协同台",
-    "description": "直连本机 Kimi Code（KAP）的实时协同面板：会话列表、流式时间线、人工审批、额度与模型、交棒工具。",
+    "description": "把本机 Kimi Code 通过 ACP 作为副服务接入右侧栏：交办任务、看进度与结果、响应审批、查看额度用量。不再浏览全部 Kimi 会话，也不启动 Kimi Web。",
     "detail": "docs/DETAIL.md"
   }
 }

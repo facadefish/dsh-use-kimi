@@ -1,27 +1,26 @@
 # NOTES
 
-状态（2026-12-31）：版本 `0.2.4`，适配 DSH `0.4.0-rc.2`（`engines.dsh` 扩为 `>=0.2.2-rc.5 <0.5.0-0`；0.4 变更的 `input-trigger`、`client-commands`、`cordis-std-timer` 均不涉及本插件）。GitHub Release `v0.2.4` 已发布（`dsh-use-kimi-0.2.4.tgz` + `SHA256SUMS.txt`），web profile 依赖已切到该 tgz；`awesome-dsh-plugin` 目录更新 PR #28526 待维护者合并。
-目标：把本机 Kimi Code（KAP）接进 DSH 侧栏与工具，支持逐回合流、审批/纠偏/取消与额度显示；DSH 0.2.2+ 单兼容线。
-下次：等 `awesome-dsh-plugin` PR #28526 合并；npm 发布需要用户先在本机 `npm login`；GitHub 社交预览图需人工上传。
+状态：`0.4.0` 代码与零额度测试已完成（`npm test` 20/20），文档已按 v0.4.0 重写；尚未在真实 DSH Web 加载验证、未提交 git / 打标签 / 发布 Release / 更新 web profile 依赖。
+目标：把本机 Kimi Code 作为副服务和评审模型接入 DSH（ACP `kimi acp` 子进程），右侧「Kimi 协同」清单展示交给 Kimi 什么、进度与返回结果，侧栏审批/追问/编辑重发/看额度；不接 DSH 主模型、不浏览全部 Kimi Code 会话。
+下次：1) 在真实 DSH 0.4.0-rc.2 Web 验证右侧栏 tab 注册/标题/自动展开/`openTab(params)`、审批卡允许/拒绝、底部追问、模式切换、用量条在线与离线、卸载后无 `kimi acp` 子进程；2) 真实 `kimi acp` 端到端（评审 prompt 流式、思考、工具轨迹、`kimi_wait` 取回；确认账号无并发限制）；3) git 提交、标签、GitHub Release tarball、更新 web profile 依赖与 `awesome-dsh-plugin` 条目；4) 交 Kimi（3.1 pro）按方案 v0.5 验收清单最终评审。
 技能：无
-最后决定：`engines.dsh` 单兼容线放宽到 `<0.5.0-0`（`<0.5.0` 在 `includePrerelease` 下会放行 `0.5.0-rc.1`）；安装方式 C 指向 Release tgz 而非 npm；`defaultCwd` 优先于 DSH 当前工作目录。
+最后决定：ACP（`kimi acp` 子进程）为主通道，KAP 仅可选的只读额度来源且不自动拉起 `kimi web`；不暴露审批工具（审批只走同源面板路由 `POST /kimi/api/permissions/:id/resolve`）；主 Agent 工具 5 个：`kimi_handoff`/`kimi_status`/`kimi_wait`/`kimi_cancel`/`kimi_usage`（`kimi_followup` 延后 v0.4.1，面板底部输入已可追问）；默认模式显式 `session/set_mode('default')` 并回读，不一致 fail closed，`auto`/`yolo` 仅用户明确切换；线程/任务存 `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`，设置存 `~/.dsh/dsh-use-kimi/settings.json`（`DSH_USE_KIMI_HOME` 可覆盖，旧 KAP 键忽略）；`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`（右侧栏 tab 为 0.4 API，不做旧版降级）；自实现 ACP 客户端保持零第三方依赖，客户端无 JSX 无构建；移除 v0.2.x KAP 会话浏览/WS/自动拉起/KAP 工具，不做 DSH MCP 转发给 Kimi。
 更新日期：2026-12-31
 
-## 当前状态（0.2.4）
+## 当前状态（0.4.0）
 
-- 仓库：https://github.com/facadefish/dsh-use-kimi（Public、MIT），提交 `661d564`，标签与 Release `v0.2.4`，附 `dsh-use-kimi-0.2.4.tgz` 与 `SHA256SUMS.txt`。
-- 兼容性：DSH `0.4.0-rc.2` 下 `evaluatePluginCompatibility()` 无未满足要求；隔离宿主加载无告警、六个 `kimi_*` 工具注册、`/kimi/api` 未鉴权 401 / 鉴权后 `/kimi/api/state` 200、客户端脚本 `node --check` 与真实浏览器面板均通过（详见 `docs/COMPATIBILITY.md`）。
-- 0.4 修复：`engines.dsh` 放宽到 `>=0.2.2-rc.5 <0.5.0-0`；`defaultCwd` 优先；插件停止后 KAP 发现直接返回；删除/归档会话同步清理 `sessionsExtra`；未来额度重置时间按未来时长格式化；新增 `test/manifest.test.js` 校验宿主范围与版本一致（`npm test` 9/9 通过）。
-- 安装：`dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.2.4/dsh-use-kimi-0.2.4.tgz`；也可在 DSH「插件 → 发现」搜 `dsh-use-kimi`（目录条目待 PR #28526 合并后指向 0.2.4）。
-- 待办：`awesome-dsh-plugin` PR #28526（v0.2.4 tarball）；npm 发布（缺登录态）；GitHub 社交预览图人工上传。
+- 仓库：`C:\Users\xushe\Documents\CCprojects\dsh-kimi-bridge`，上一发布点 `f7569ce`（v0.2.4）；当前工作区为未提交的 v0.4.0 改动（见 `git status`）。
+- 实现文件：`index.js`、`client.js`、`lib/{acp,manager,routes,settings,threads,tools,usage}.js`、`tests/{fake-kimi.cmd,fake-kimi.mjs,manager.test.mjs,manifest.test.mjs,plugin-smoke.test.mjs}`；删除旧 `lib/{hub,kap,ws}.js` 与 `test/`。
+- 测试：`npm test` 20/20 通过（2026-12-31 17:53）。测试覆盖见 `docs/COMPATIBILITY.md`。
+- 已做隔离 profile 安装验证：临时 `DSH_HOME` 下 `dsh plugin --profile verify add link:...dsh-kimi-bridge` 安装 `dsh-use-kimi 0.4.0` 成功，`dsh --profile verify --dump-config` 解析到 `dsh-use-kimi` 条目（临时目录已清理）；未启动真实 Web 界面验证。
+- 文档：`README.md`、`README.en.md`、`docs/{DETAIL,ARCHITECTURE,COMPATIBILITY}.md`、`docs/GUIDE.html` 已按 v0.4.0 重写；`CHANGELOG.md` 增加 0.4.0 条目；`docs/images/panel.png` 为旧版 KAP 截图，README 暂未引用它。
+- 清理：`C:\Users\xushe\Documents\CCprojects\DshUseKimi\tmp\` 下探测脚本已删除（方案文档保留在 `DshUseKimi\`）。
+- 待办：真实 DSH 0.4 Web 加载验证（未做）；真实 `kimi acp` 端到端复测（上次通过后曾遇账号级 20 分钟并发限制，后恢复）；git 提交/标签/Release；profile 依赖更新；Kimi 最终评审。
 
-## 历史记录（2026-12-01，0.2.2）
+## 历史记录（2026-12-31，0.2.4）
 
-- 修的 bug：宿主容器高度变成 `auto`（窗口刚变尺寸、抽屉/全局面板切换、极矮窗口）时，`.kb-root` 的 `height:100%` 退化成按内容算高——内容少塌成 48px 顶栏，内容多撑出滚动条。
-- 做法：新增 `useFillHeight()`，用 ref 回调 + state 追踪根节点（首屏加载态与正常态是两棵 DOM），挂载时同步量一次，监听 `ResizeObserver`／`window.resize`／`visualViewport.resize`／`visibilitychange`，把「宿主可信高度或视口兜底」写成内联像素高度。后台标签页里 rAF 会被挂起，故不可见时改用 `setTimeout`。
-- 已验证：`.frame` 高度改 `auto` 时，修复前 `.kb-root` 涨到 5430px、修复后稳定 799px；`.mainPanel` 高度改 0 时面板仍撑满 799px；`document.visibilityState === 'hidden'` 下打开面板也能正确量高。
-- 协议参考：`~/.dsh/skills/use-kimi-code/scripts/kap.mjs`（本轮未改动项目内技能）。
+- v0.2.4 为 KAP 架构最后一版：DSH 0.4.0-rc.2 兼容性修复、`engines.dsh` 放宽、GitHub Release 已发布（`dsh-use-kimi-0.2.4.tgz` + `SHA256SUMS.txt`），web profile 依赖指向该 tgz。v0.4.0 将替换这些能力，不再维护 KAP 会话面板。
 
 ## 待回馈中央
 
-- 无（本轮为 0.4 兼容与发布，暂未沉淀跨项目事实）
+- 无。
