@@ -712,7 +712,13 @@ window.__ModuleLoader__.load({
             return
           }
           es.onopen = () => { if (!disposed) setConn('live') }
-          es.onerror = () => { if (!disposed) setConn('reconnecting') }
+          es.onerror = () => {
+            if (disposed) return
+            // Browser-native EventSource reconnects by itself (it does not call connect()),
+            // so drop the token here too: a stale token must never be sent on a dead stream.
+            panelToken = ''
+            setConn('reconnecting')
+          }
           es.onmessage = (ev) => {
             if (disposed) return
             let msg

@@ -26,10 +26,16 @@ test('client state responses are guarded by the session that started the request
 test('every new SSE connection (including the reconnect timer) clears the previous panel token first', () => {
   const effectStart = source.indexOf('const connect = () => {')
   assert.ok(effectStart > 0)
-  const connectBody = source.slice(effectStart, effectStart + 600)
+  const connectBody = source.slice(effectStart, effectStart + 1600)
   const resetAt = connectBody.indexOf("panelToken = ''")
   const newSourceAt = connectBody.indexOf('new EventSource')
   assert.ok(resetAt > 0, 'panelToken reset missing in connect()')
   assert.ok(newSourceAt > resetAt, 'panelToken reset must happen before opening the SSE stream')
   assert.ok(newSourceAt - resetAt < 300)
+  // Browser-native EventSource auto-reconnect does not call connect(): its onerror handler
+  // must drop the token as well until the new stream sends a fresh panel-token message.
+  const onerrorAt = connectBody.indexOf('es.onerror = () => {')
+  assert.ok(onerrorAt > 0)
+  const onerrorBody = connectBody.slice(onerrorAt, onerrorAt + 400)
+  assert.ok(onerrorBody.includes("panelToken = ''"), 'es.onerror must clear the old panel token')
 })
