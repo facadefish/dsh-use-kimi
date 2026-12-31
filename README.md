@@ -107,7 +107,7 @@ dsh plugin --profile web add .
 
 | 工具 | 作用 | 关键参数 |
 | :--- | :--- | :--- |
-| `kimi_handoff` | 把评审/验收任务交给 Kimi，写入当前协同线程 | `prompt`（必填）、`title`、`context`、`kind`（`handoff`/`followup`）、`model`、`thinking`、`mode`（`default`/`plan`/`auto`/`yolo`）、`wait`（秒，默认 0，上限 900） |
+| `kimi_handoff` | 把评审/验收任务交给 Kimi，写入当前协同线程 | `prompt`（必填）、`title`、`context`、`kind`（`handoff`/`followup`）、`model`、`thinking`、`wait`（秒，默认 0，上限 900） |
 | `kimi_status` | 非阻塞查任务状态；不传 `taskId` 时列当前线程最近任务 | `taskId`、`limit` |
 | `kimi_wait` | 阻塞等待任务结束并取回结果；**超时如实返回”仍在等待”，不当作失败** | `taskId`、`timeoutSeconds`（秒，默认 300，上限 900） |
 | `kimi_cancel` | 只取消任务当前回合（`session/cancel`），不杀进程、不删线程 | `taskId` |
@@ -115,7 +115,7 @@ dsh plugin --profile web add .
 
 **故意不提供的工具**：
 
-- 任何审批应答工具（`kimi_approve` 等）——审批只能由右侧面板的用户操作（`Origin` + 面板实时 token 双校验，且模型侧工具输出看不到审批 id/选项）；
+- 任何审批应答工具（`kimi_approve` 等）——审批只能从右侧面板提交：同源 `Origin` + 该 SSE 连接随机签发、绑定到 `sessionId` 的 `x-kimi-panel-token`，且模型侧工具输出看不到审批 id/选项。**信任边界说明**：该 token 发给任何已通过 DSH Web 鉴权并打开同会话 `/kimi/api/events` 的调用方；它阻止跨站请求、跨会话提交和模型工具直接批准，但不是独立的用户身份认证——持有 DSH Web 凭据且能自行打开同会话 SSE 流的程序仍可取得 token；
 - `kimi_followup` 模型工具——底部输入框已可追问，模型侧可在 `kimi_handoff` 传 `kind: "followup"` 继续同线程任务；
 - `kimi_sessions`、`kimi_delete` 等全部 Kimi 会话管理。
 

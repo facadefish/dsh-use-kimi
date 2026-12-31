@@ -40,7 +40,7 @@ node -e "new Function(require('fs').readFileSync('client.js','utf8'))"
 1. 从 `main` 切分支：`feat/xxx`、`fix/xxx`、`docs/xxx`。
 2. 一个 PR 只做一件事；附上「改了什么 / 为什么 / 怎么验证」。
 3. 自测清单：
-   - [ ] 语法检查通过 && `npm test` 20/20 通过（零依赖 fake ACP，不需要真实 Kimi）；
+   - [ ] 语法检查通过 && `npm test` 27/27 通过（零依赖 fake ACP，不需要真实 Kimi）；
    - [ ] 在真实 DSH 0.4 + Kimi 环境打开右侧面板，首屏、交棒、审批、底部追问、停止至少各跑一次；
    - [ ] token 不出现在 `/kimi/api/state`、SSE、DOM、localStorage/sessionStorage；
    - [ ] 带外部 `Origin` 的请求仍返回 403；

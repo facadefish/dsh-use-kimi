@@ -697,6 +697,9 @@ window.__ModuleLoader__.load({
         let disposed = false
         let es = null
         let reconnectTimer = null
+        // A token is per SSE connection and per session: drop the previous one immediately so
+        // an approval can never be sent with a token minted for a different session.
+        panelToken = ''
         setConn('reconnecting')
         setSnap(null)
         load()
@@ -801,26 +804,30 @@ window.__ModuleLoader__.load({
       const modes = snap && Array.isArray(snap.modes) && snap.modes.length ? snap.modes : ['default', 'plan', 'auto', 'yolo']
       const thinkingLevels = snap && Array.isArray(snap.thinkingLevels) && snap.thinkingLevels.length ? snap.thinkingLevels : ['low', 'high', 'max']
 
-      const applyStateResponse = useCallback((data) => {
+      // Every request's response belongs to the session that started it: if the user switched
+      // DSH sessions while the request was in flight, drop the stale state instead of
+      // overwriting the now-visible panel.
+      const applyStateResponse = useCallback((data, fromSid) => {
+        if (fromSid !== sidRef.current) return
         if (data && data.state) setSnap(stripState(data.state))
         else if (data && data.type === 'state') setSnap(stripState(data))
       }, [setSnap])
 
       const doCreateThread = useCallback(() => run('thread', async () => {
         const data = await apiPost('/threads', { sessionId: sid })
-        applyStateResponse(data)
+        applyStateResponse(data, sid)
       }), [run, sid, applyStateResponse])
 
       const doSelectThread = useCallback((id) => run('thread', async () => {
         const data = await apiPost(`/threads/${encodeURIComponent(id)}/select`, { sessionId: sid })
-        applyStateResponse(data)
+        applyStateResponse(data, sid)
       }), [run, sid, applyStateResponse])
 
       const doDeleteThread = useCallback((id) => {
         if (typeof window !== 'undefined' && !window.confirm('删除该协同线程及其本地任务记录？（不会删除 Kimi 自己的会话文件）')) return
         run('thread', async () => {
           const data = await apiPost(`/threads/${encodeURIComponent(id)}/delete`, { sessionId: sid })
-          applyStateResponse(data)
+          applyStateResponse(data, sid)
           flash(tt('msg.deleted', '线程已删除'))
         })
       }, [run, sid, applyStateResponse, flash, tt])
@@ -828,7 +835,7 @@ window.__ModuleLoader__.load({
       const doConfig = useCallback((patch) => run('config', async () => {
         if (!activeThread) return
         const data = await apiPost(`/threads/${encodeURIComponent(activeThread.id)}/config`, { sessionId: sid, ...patch })
-        applyStateResponse(data)
+        applyStateResponse(data, sid)
       }), [run, activeThread, sid, applyStateResponse])
 
       const doSend = useCallback(() => {
@@ -837,33 +844,34 @@ window.__ModuleLoader__.load({
         run('send', async () => {
           const body = { sessionId: sid, prompt, kind: activeThread ? 'followup' : 'handoff', source: 'panel' }
           const data = await apiPost('/tasks', body)
+          if (sid !== sidRef.current) return
           setDraft('')
           stickRef.current = true
-          if (data.state) applyStateResponse(data)
+          applyStateResponse(data, sid)
           flash(tt('msg.sent', '已交给 Kimi'))
         })
       }, [draft, run, sid, activeThread, applyStateResponse, flash, tt])
 
       const doCancel = useCallback((taskId) => run('cancel', async () => {
         const data = await apiPost(`/tasks/${encodeURIComponent(taskId)}/cancel`, { sessionId: sid })
-        if (data.state) applyStateResponse(data)
+        applyStateResponse(data, sid)
         flash(tt('msg.cancelled', '已请求停止'))
       }), [run, sid, applyStateResponse, flash, tt])
 
       const doRetry = useCallback((taskId) => run('retry', async () => {
         const data = await apiPost(`/tasks/${encodeURIComponent(taskId)}/retry`, { sessionId: sid })
-        if (data.state) applyStateResponse(data)
+        applyStateResponse(data, sid)
       }), [run, sid, applyStateResponse])
 
       const doResend = useCallback((taskId, payload) => run('resend', async () => {
         const data = await apiPost(`/tasks/${encodeURIComponent(taskId)}/resend`, { sessionId: sid, ...payload })
-        if (data.state) applyStateResponse(data)
+        applyStateResponse(data, sid)
         flash(tt('msg.sent', '已交给 Kimi'))
       }), [run, sid, applyStateResponse, flash, tt])
 
       const doResolvePermission = useCallback((permissionId, optionId) => run('perm', async () => {
         const data = await apiPost(`/permissions/${encodeURIComponent(permissionId)}/resolve`, { sessionId: sid, optionId })
-        if (data.state) applyStateResponse(data)
+        applyStateResponse(data, sid)
       }), [run, sid, applyStateResponse])
 
       const doCopy = useCallback((text) => {

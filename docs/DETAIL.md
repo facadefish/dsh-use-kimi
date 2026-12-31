@@ -36,14 +36,14 @@
 
 仅五个：`kimi_handoff`、`kimi_status`、`kimi_wait`、`kimi_cancel`、`kimi_usage`。细节见 README「五个工具」。
 
-- 没有审批应答工具；审批只能由面板 `POST /kimi/api/permissions/<id>/resolve` 触发（`Origin` + SSE 连接签发的一次性 `x-kimi-panel-token`）；模型侧工具视图不返回审批 id/options。
+- 没有审批应答工具；审批只能由面板 `POST /kimi/api/permissions/<id>/resolve` 触发（同源 `Origin` + 该 SSE 连接签发并按会话绑定的 `x-kimi-panel-token`）；模型侧工具视图不返回审批 id/options。该 token 对任何已通过 DSH Web 鉴权并能打开同会话 SSE 流的调用方可见，因此它是同源/跨会话/工具层防护，不是独立的用户身份认证。
 - 没有 `kimi_sessions`：不列出/不读取其它 Kimi Code 会话。
 - `kimi_wait` 超时返回 `timedOut: true`，不把任务标成失败。
 
 ### 权限与审批
 
 - 审批请求来自 ACP `session/request_permission`：`{sessionId, toolCall:{toolCallId, title, kind, status, rawInput, content, locations}, options:[{optionId, name, kind}]}`。
-- 面板按钮按 `options[].kind`（`allow_once`/`allow_always`/`reject_once`/`reject_always`）区分样式，但应答回传**原始 `optionId`**：`{outcome:{outcome:'selected', optionId}}`；取消/拒绝回 `{outcome:{outcome:'cancelled'}}`。
+- 面板按钮按 `options[].kind`（`allow_once`/`allow_always`/`reject_once`/`reject_always`）区分样式，点选任意选项（包括拒绝）都回传**原始 `optionId`**：`{outcome:{outcome:'selected', optionId}}`；只有任务取消/插件停止/显式 `outcome:'cancel'` 才回 `{outcome:{outcome:'cancelled'}}`。
 - 等待审批时任务状态为 `waiting_permission`，不会自动放行；任务取消或插件停止时所有待处理审批回 `cancelled`。
 - 运行模式：`default`（手动审批，默认）、`plan`、`auto`、`yolo`。`auto`/`yolo` 仅在用户显式选择后生效，面板显示风险提示。
 - 实测提示：`default` 模式下 Kimi 对写文件会发审批请求，但对部分安全 Bash 命令（如 `echo`）可能直接执行——这是 Kimi 自身权限规则，插件不改变它。

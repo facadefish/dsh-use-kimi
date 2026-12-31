@@ -105,15 +105,15 @@ All tools are bound to the calling DSH session (`exec.agent.id`) and only see th
 
 | Tool | Purpose | Key parameters |
 | :--- | :--- | :--- |
-| `kimi_handoff` | Submit a review/verification task to Kimi in the current thread | `prompt` (required), `title`, `context`, `kind` (`handoff`/`followup`), `model`, `thinking`, `mode` (`default`/`plan`/`auto`/`yolo`), `wait` (seconds, default 0, max 900) |
+| `kimi_handoff` | Submit a review/verification task to Kimi in the current thread | `prompt` (required), `title`, `context`, `kind` (`handoff`/`followup`), `model`, `thinking`, `wait` (seconds, default 0, max 900) |
 | `kimi_status` | Non-blocking status of one task, or recent tasks of the current thread | `taskId`, `limit` |
-| `kimi_wait` | Wait for a task to finish and return its result; **a timeout is reported as still waiting, not a failure** | `taskId`, `timeout` (seconds, default 300, max 900) |
+| `kimi_wait` | Wait for a task to finish and return its result; **a timeout is reported as still waiting, not a failure** | `taskId`, `timeoutSeconds` (seconds, default 300, max 900) |
 | `kimi_cancel` | Cancel the current turn of a task (`session/cancel`), without killing the process or deleting the thread | `taskId` |
 | `kimi_usage` | Read-only quota/usage/reset time/pressure/suggestion | none |
 
 **Deliberately absent**:
 
-- Any approval-answering tool (`kimi_approve` etc.) — approvals come only from user clicks in the panel.
+- Any approval-answering tool (`kimi_approve` etc.) — approvals are submitted only from the panel: same-origin `Origin` plus a per-SSE-connection random `x-kimi-panel-token` bound to the `sessionId`, and model-facing tool output never carries approval ids/options. **Trust boundary:** the token is issued to any caller already authenticated by DSH Web that opens `/kimi/api/events` for that session; it stops cross-site posts, cross-session submissions and model tools approving directly, but it is not a separate user-identity check — a program holding DSH Web credentials that can open the same-session SSE stream can still obtain it.
 - `kimi_followup` as a model tool — the footer input already follows up; the agent can pass `kind: "followup"` to `kimi_handoff`.
 - `kimi_sessions`, `kimi_delete` and any all-session management.
 

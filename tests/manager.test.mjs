@@ -317,8 +317,11 @@ test('idle timer closes the ACP child after the configured minutes', async () =>
 
 test('usagePollSeconds=0 keeps polling disabled', () => {
   const mgr = newManager({ usagePollSeconds: 0 })
+  mgr.start()
   assert.equal(mgr.usage.pollSeconds, 0)
   assert.equal(mgr.usage.timer, null)
+  assert.equal(mgr.usage.snapshot.fetchedAt, null)
+  return mgr.stop()
 })
 
 test('background output, replayed history and late duplicate updates never enter a task', async () => {
@@ -363,6 +366,37 @@ test('background output, replayed history and late duplicate updates never enter
   const nextDone = await mgr.waitForTask('sess-bg', next.id, 20_000)
   assert.equal(nextDone.task.status, 'completed', nextDone.task.error || '')
   assert.ok(!nextDone.task.resultText.includes('后台一句'))
+  await mgr.stop()
+})
+
+test('background message continuing after the next task starts stays in background', async () => {
+  const mgr = newManager()
+  const { task } = mgr.submitTask('sess-bg-cont', { prompt: '建立会话', source: 'panel' })
+  const done = await mgr.waitForTask('sess-bg-cont', task.id, 20_000)
+  assert.equal(done.task.status, 'completed', done.task.error || '')
+  const sr = mgr.getSession('sess-bg-cont')
+  const found = threadsMod.findTaskAnywhere(sr.store, task.id)
+  const thread = found.thread
+  const sid = thread.acpSessionId
+  // First half of a background message arrives between tasks...
+  mgr.onSessionUpdate('sess-bg-cont', {
+    sessionId: sid,
+    update: { sessionUpdate: 'agent_message_chunk', messageId: 'bg-same', content: { type: 'text', text: '后台前半' } },
+  })
+  // ...the next task starts while the background turn is still streaming...
+  const { task: slow } = mgr.submitTask('sess-bg-cont', { prompt: '__SLOW__ 新任务', source: 'panel' })
+  await waitFor(() => findTask(mgr, 'sess-bg-cont', slow.id)?.task.status === 'running')
+  // ...and the second half (same messageId) must stay in background, not enter the task.
+  mgr.onSessionUpdate('sess-bg-cont', {
+    sessionId: sid,
+    update: { sessionUpdate: 'agent_message_chunk', messageId: 'bg-same', content: { type: 'text', text: '后台后半' } },
+  })
+  const taskNow = findTask(mgr, 'sess-bg-cont', slow.id).task
+  assert.ok(!taskNow.resultText.includes('后台后半'), 'background continuation leaked into the task')
+  const st = mgr.state('sess-bg-cont')
+  assert.match(st.thread.background.resultText, /后台前半后台后半/)
+  mgr.cancelTask('sess-bg-cont', slow.id)
+  await mgr.waitForTask('sess-bg-cont', slow.id, 10_000)
   await mgr.stop()
 })
 
