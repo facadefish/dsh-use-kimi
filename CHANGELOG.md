@@ -15,7 +15,8 @@ ACP 主线 + 右侧「协同清单」改造版。
 - **`default` 安全模式回读**：`session/new` 继承的 `auto` 会被显式改为 `default`，回读不一致则 fail closed，不在未知模式下发 prompt。
 - **同源 `/kimi/api/*` 路由**：`state`、`settings`、`usage`、`events`(SSE)、`threads/...`、`tasks/...`、`permissions/:id/resolve`；Origin 校验、请求体上限 1 MB。
 - **只读额度**（`lib/usage.js`）：读取运行中 `kimi web` 的只读 OAuth 接口；离线/未登录返回 `available:false`，不自动拉起 `kimi web`，token 不出 Host。
-- **零依赖测试**：`tests/fake-kimi.mjs` 假 ACP 服务端 + `manager.test.mjs`、`manifest.test.mjs`、`plugin-smoke.test.mjs`（`npm test` 20/20）。
+- **零依赖测试**：`tests/fake-kimi.mjs` 假 ACP 服务端 + `manager.test.mjs`、`manifest.test.mjs`、`plugin-smoke.test.mjs`（`npm test` 24/24）。
+- **安全与恢复加固**（按复审补）：SSE 按 DSH 会话隔离、审批需一次性面板 token 且无 Origin 的写请求被拒、模型侧视图剥离审批 id/options、模型不可切 `auto`/`yolo`、`session/load`/`resume` 回放与后台/迟到更新隔离、初始化失败结束子进程、`usagePollSeconds: 0` 正确禁用轮询、实例端口校验。
 
 ### 移除 / 破坏性变更
 
@@ -27,7 +28,7 @@ ACP 主线 + 右侧「协同清单」改造版。
 
 ### 验证状态
 
-- 零额度自动化测试 20/20 通过；真实 `kimi acp` 手测（会话创建、模式设置、prompt 流、写文件审批允许后成功）完成；真实 DSH Web 加载验证与发布待完成，见 `NOTES.md`。
+- 零额度自动化测试 24/24 通过；真实 `kimi acp` 手测（会话创建、模式设置、prompt 流、写文件审批允许后成功）完成；真实 DSH Web 加载验证与发布待完成，见 `NOTES.md`。
 
 ## 0.2.4 — 2026-12-31
 

@@ -57,6 +57,8 @@ window.__ModuleLoader__.load({
       'label.source.agent': 'DSH 主 Agent 交办',
       'label.source.panel': '你交办',
       'label.source.user': '你交办',
+      'label.background': 'Kimi 后台更新',
+      'label.background.hint': '任务之外收到的 Kimi 输出',
       'label.empty.noThread': '还没有协同线程。在下方输入内容即可开始，或让 DSH 主 Agent 调用 kimi_handoff。',
       'label.empty.noTasks': '这个线程还没有任务。在下方输入内容开始第一次协同。',
       'label.empty.noSession': '请先打开一个 DSH 会话，再使用 Kimi 协同面板。',
@@ -129,6 +131,8 @@ window.__ModuleLoader__.load({
       'label.source.agent': 'From DSH agent',
       'label.source.panel': 'From you',
       'label.source.user': 'From you',
+      'label.background': 'Kimi background update',
+      'label.background.hint': 'Output received outside any task',
       'label.empty.noThread': 'No thread yet. Type below to start, or let the DSH agent call kimi_handoff.',
       'label.empty.noTasks': 'No tasks in this thread yet. Type below to start.',
       'label.empty.noSession': 'Open a DSH session first to use the Kimi panel.',
@@ -171,6 +175,11 @@ window.__ModuleLoader__.load({
     }
 
     // ---------------------------------------------------------------- helpers
+    // Sent by the plugin host only on this browser's SSE stream; required on every
+    // state-changing call (approval cards above all) so the model/other processes
+    // without a live panel connection can never authorize a Kimi action.
+    let panelToken = ''
+
     function apiGet(path) {
       return fetch(`/kimi/api${path}`, { headers: { accept: 'application/json' }, cache: 'no-store' }).then(async (res) => {
         const data = await res.json().catch(() => ({}))
@@ -180,9 +189,11 @@ window.__ModuleLoader__.load({
     }
 
     function apiPost(path, body) {
+      const headers = { 'content-type': 'application/json', accept: 'application/json' }
+      if (panelToken) headers['x-kimi-panel-token'] = panelToken
       return fetch(`/kimi/api${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers,
         body: JSON.stringify(body || {}),
       }).then(async (res) => {
         const data = await res.json().catch(() => ({}))
@@ -373,6 +384,12 @@ window.__ModuleLoader__.load({
         u.available === false
           ? h('span', { className: 'duk-muted', title: u.reason || '' }, tt('label.usage.unavailable', '未连接'), u.stale ? ` · ${tt('label.usage.stale', '旧数据')}` : '')
           : items,
+        u.available !== false && u.pressure
+          ? h('span', { className: 'duk-muted', title: u.suggestion || '' },
+              tt('label.usage.pressure', '压力'), ' ', tt(`label.usage.pressure.${u.pressure}`, ({
+                ample: '宽松', normal: '正常', tight: '偏紧', critical: '告急', unknown: '未知',
+              }[u.pressure] || u.pressure)))
+          : null,
         u.available !== false && u.windows && u.windows.length
           ? h('span', { className: 'duk-muted', title: u.fetchedAt || '' },
               u.windows.map((w) => (w.resetAt ? `${w.label || w.key} ${fmtReset(w.resetAt, tt)}` : '')).filter(Boolean).slice(0, 2).join(' · '))
@@ -445,7 +462,7 @@ window.__ModuleLoader__.load({
       const longPrompt = prompt.length > 420 || prompt.indexOf('\n') >= 0
       const sourceLabel = task.source === 'agent' ? tt('label.source.agent', 'DSH 交办') : tt('label.source.panel', '你交办')
 
-      return h('div', { className: `duk-card ${status === 'waiting_permission' ? 'permission' : ''}` },
+      return h('div', { className: `duk-card ${status === 'waiting_permission' ? 'permission' : ''}`, 'data-task-id': task.id },
         h('div', { className: 'duk-card-head' },
           h(Dot, { status }),
           h('span', { className: 'duk-card-title', title: task.title || '' }, `#${task.seq} ${task.title || ''}`),
@@ -552,10 +569,14 @@ window.__ModuleLoader__.load({
       const tabInfo = typeof useTabInfo === 'function' ? useTabInfo() : null
       const paramSid = tabInfo && tabInfo.tab && tabInfo.tab.navigation && tabInfo.tab.navigation.params
         ? tabInfo.tab.navigation.params.sessionId : undefined
+      const paramTaskId = tabInfo && tabInfo.tab && tabInfo.tab.navigation && tabInfo.tab.navigation.params
+        ? tabInfo.tab.navigation.params.taskId : undefined
       const sid = sessionId || paramSid || ''
 
       const [snap, setSnapState] = useState(null)
       const snapRef = useRef(null)
+      const sidRef = useRef(sid)
+      sidRef.current = sid
       const setSnap = useCallback((next) => { snapRef.current = next; setSnapState(next) }, [])
       const [conn, setConn] = useState('reconnecting')
       const [toast, setToast] = useState(null)
@@ -578,10 +599,15 @@ window.__ModuleLoader__.load({
       // ---- data loading & SSE ----
       const load = useCallback(async () => {
         if (!sid) return
+        const want = sid
         try {
-          const data = await apiGet(`/state?sessionId=${encodeURIComponent(sid)}`)
+          const data = await apiGet(`/state?sessionId=${encodeURIComponent(want)}`)
+          // Session switched while this request was in flight: never let an older
+          // session's state overwrite the panel that is now showing another session.
+          if (sidRef.current !== want) return
           setSnap(stripState(data))
         } catch (err) {
+          if (sidRef.current !== want) return
           flash(`${tt('msg.actionFailed', '操作失败：')}${err && err.message ? err.message : err}`, true)
         }
       }, [sid, setSnap, flash, tt])
@@ -589,6 +615,10 @@ window.__ModuleLoader__.load({
       const handleEvent = useCallback((msg) => {
         const cur = snapRef.current
         if (!msg || typeof msg !== 'object') return
+        if (msg.type === 'panel-token') {
+          panelToken = typeof msg.token === 'string' ? msg.token : ''
+          return
+        }
         if (msg.type === 'usage') { if (cur) setSnap({ ...cur, usage: msg.usage }); return }
         if (msg.type === 'settings') { if (cur) setSnap({ ...cur, settings: msg.settings }); return }
         if (msg.type === 'state') { if (!msg.dshSessionId || msg.dshSessionId === sid) setSnap(stripState(msg)); return }
@@ -668,6 +698,7 @@ window.__ModuleLoader__.load({
         let es = null
         let reconnectTimer = null
         setConn('reconnecting')
+        setSnap(null)
         load()
         const connect = () => {
           if (disposed) return
@@ -727,6 +758,25 @@ window.__ModuleLoader__.load({
         if (!el) return
         stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
       }, [])
+
+      // Auto-open focuses the task that started the turn; once focused, the user's own
+      // scrolling (and new tasks) behave normally.
+      const focusedTaskRef = useRef('')
+      useEffect(() => {
+        if (!paramTaskId) return
+        const key = `${sid}:${paramTaskId}`
+        if (focusedTaskRef.current === key) return
+        const el = listRef.current
+        if (!el || typeof el.querySelectorAll !== 'function') return
+        let node = null
+        for (const candidate of el.querySelectorAll('[data-task-id]')) {
+          if (candidate.getAttribute('data-task-id') === String(paramTaskId)) { node = candidate; break }
+        }
+        if (!node) return
+        focusedTaskRef.current = key
+        stickRef.current = false
+        if (typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'center' })
+      }, [paramTaskId, sid, taskCount, lastTaskId])
 
       // cleanup toast timer
       useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
@@ -1015,6 +1065,27 @@ window.__ModuleLoader__.load({
         ? h('div', { className: `duk-toast ${toast.err ? 'err' : ''}` }, toast.text)
         : null
 
+      // Output that arrives when no task is waiting (a Kimi background turn finishing in this
+      // session) is shown separately so it is never mistaken for the next task's result.
+      const background = activeThread && activeThread.background ? activeThread.background : null
+      const bgTools = background && Array.isArray(background.tools) ? background.tools : []
+      const backgroundEl = background && (background.resultText || background.thinkingText || bgTools.length)
+        ? h('div', { className: 'duk-card duk-background' },
+            h('div', { className: 'duk-card-head' },
+              h('span', { className: 'duk-card-title' }, tt('label.background', 'Kimi 后台更新')),
+              h('span', { className: 'duk-muted' }, tt('label.background.hint', '任务之外收到的 Kimi 输出')),
+              background.updatedAt ? h('span', { className: 'duk-muted' }, fmtClock(background.updatedAt)) : null,
+            ),
+            background.thinkingText ? h('pre', { className: 'duk-pre' }, background.thinkingText) : null,
+            bgTools.length
+              ? h('div', { className: 'duk-tools' }, bgTools.map((tool, i) => h('div', { key: tool.toolCallId || i, className: 'duk-tool' },
+                  h('span', null, tool.title || tool.kind || 'tool'),
+                  h('span', { className: 'duk-tool-status' }, tool.status || ''))))
+              : null,
+            background.resultText ? h('pre', { className: 'duk-pre result' }, background.resultText) : null,
+          )
+        : null
+
       return h('div', { className: 'duk-root' },
         h('style', null, CSS),
         head,
@@ -1023,6 +1094,7 @@ window.__ModuleLoader__.load({
         threadRow,
         configRow,
         list,
+        backgroundEl,
         toastEl,
         composer,
       )
@@ -1065,42 +1137,61 @@ window.__ModuleLoader__.load({
         }, KimiTabTitle)), 'dsh-use-kimi: right sidebar tab title')
 
         // Auto-open/focus the panel when a Kimi task for the on-screen DSH session becomes active.
+        // The stream is bound to the mounted session only: switching sessions reconnects with
+        // the new sessionId, so the browser never receives another session's task events.
         ctx.effect(() => {
           let es = null
+          let activeSid = ''
           let last = { sid: '', at: 0 }
-          try {
-            es = new EventSource('/kimi/api/events')
-          } catch {
-            return undefined
+          const close = () => {
+            if (es) { try { es.close() } catch { /* ignore */ } es = null }
           }
-          es.onmessage = (ev) => {
-            let msg
-            try { msg = JSON.parse(ev.data) } catch { return }
-            if (!msg || msg.type !== 'task' || !msg.task) return
-            const st = msg.task.status
-            if (!ACTIVE[st]) return
-            const sid = msg.dshSessionId
-            if (!sid) return
-            let mounted
+          const open = (sid) => {
+            const next = sid ? String(sid) : ''
+            if (next === activeSid && (es || !next)) return
+            activeSid = next
+            close()
+            if (!next) return
             try {
-              mounted = ctx.sidebarRight && ctx.sidebarRight.mounted ? ctx.sidebarRight.mounted.getSnapshot() : undefined
+              es = new EventSource(`/kimi/api/events?sessionId=${encodeURIComponent(next)}`)
             } catch {
-              mounted = undefined
+              es = null
+              return
             }
-            if (mounted !== sid) return
-            const now = Date.now()
-            if (last.sid === sid && now - last.at < 3000) return
-            last = { sid, at: now }
-            try {
-              ctx.sidebarRight.openTab(TAB_KIND, { params: { sessionId: sid } })
-              if (ctx.sidebarRight && typeof ctx.sidebarRight.isExpanded === 'function' && !ctx.sidebarRight.isExpanded()) {
-                ctx.sidebarRight.toggleExpanded()
+            es.onmessage = (ev) => {
+              let msg
+              try { msg = JSON.parse(ev.data) } catch { return }
+              if (!msg || msg.type !== 'task' || !msg.task) return
+              if (msg.dshSessionId !== activeSid) return
+              const st = msg.task.status
+              if (!ACTIVE[st]) return
+              const now = Date.now()
+              if (last.sid === activeSid && now - last.at < 3000) return
+              last = { sid: activeSid, at: now }
+              try {
+                ctx.sidebarRight.openTab(TAB_KIND, { params: { sessionId: activeSid, taskId: msg.task.id || '' } })
+                if (ctx.sidebarRight && typeof ctx.sidebarRight.isExpanded === 'function' && !ctx.sidebarRight.isExpanded()) {
+                  ctx.sidebarRight.toggleExpanded()
+                }
+              } catch {
+                /* tab system not ready or session gone */
               }
-            } catch {
-              /* tab system not ready or session gone */
             }
           }
-          return () => { try { es.close() } catch { /* ignore */ } }
+          let unsubscribe = null
+          try {
+            const mounted = ctx.sidebarRight && ctx.sidebarRight.mounted
+            if (mounted && typeof mounted.subscribe === 'function') {
+              unsubscribe = mounted.subscribe(() => open(mounted.getSnapshot()))
+              open(mounted.getSnapshot())
+            }
+          } catch {
+            /* sidebarRight unavailable */
+          }
+          return () => {
+            if (typeof unsubscribe === 'function') { try { unsubscribe() } catch { /* ignore */ } }
+            close()
+          }
         }, 'dsh-use-kimi: auto-open panel on active task')
       },
     }

@@ -102,6 +102,16 @@ test('permission is parked on the task, then approved/rejected from the panel', 
   )
   assert.equal(findTask(mgr, 'sess-1', task.id).task.status, 'waiting_permission')
   assert.equal(mgr.state('sess-1').threads[0].status, 'waiting_permission')
+  // The panel still sees full approval details, but the model-facing view must not.
+  const panelView = mgr.getTaskView('sess-1', task.id)
+  assert.ok(panelView.permission && panelView.permission.id === pending.id)
+  const modelView = mgr.getTaskView('sess-1', task.id, { modelFacing: true })
+  assert.equal(modelView.permission, null)
+  assert.equal(modelView.awaitingApproval, true)
+  assert.ok(!JSON.stringify(modelView).includes('allow_once'))
+  assert.ok(!JSON.stringify(modelView).includes(pending.id))
+  const modelList = mgr.listTaskViews('sess-1', { modelFacing: true })
+  assert.ok(modelList.tasks.every((t) => t.permission === null))
   // Invalid option must be rejected without releasing the ACP promise.
   assert.throws(() => mgr.resolvePermission('sess-1', pending.id, { optionId: 'nope' }), /无效的审批选项/)
   const resolved = mgr.resolvePermission('sess-1', pending.id, { optionId: 'allow_once' })
@@ -178,6 +188,9 @@ test('invalid overrides are rejected and unknown model fails closed before promp
   const mgr = newManager()
   assert.throws(() => mgr.submitTask('sess-1', { prompt: 'hi', mode: 'turbo' }), /不支持的模式/)
   assert.throws(() => mgr.submitTask('sess-1', { prompt: 'hi', thinking: 'extreme' }), /不支持的推理档/)
+  // Model-originated tasks may not switch permission mode; only the panel/user may.
+  assert.throws(() => mgr.submitTask('sess-1', { prompt: 'hi', mode: 'auto' }), /侧栏/)
+  assert.throws(() => mgr.submitTask('sess-1', { prompt: 'hi', source: 'agent', mode: 'yolo' }), /侧栏/)
   await assert.rejects(() => mgr.updateThreadConfig('sess-1', { mode: 'turbo' }), /不支持的模式/)
   const { task } = mgr.submitTask('sess-1', { prompt: '用未知模型', model: 'no-such-model', source: 'panel' })
   const result = await mgr.waitForTask('sess-1', task.id, 15_000)
@@ -275,7 +288,7 @@ test('resume failure falls back to a fresh Kimi session with a visible notice', 
     end: () => {},
     on: () => {},
     writableEnded: false,
-  })
+  }, dsh)
   process.env.FAKE_NO_RESUME = '1'
   try {
     const { task: t2 } = mgr2.submitTask(dsh, { prompt: '恢复失败后的新任务', source: 'panel' })
@@ -302,6 +315,57 @@ test('idle timer closes the ACP child after the configured minutes', async () =>
   await mgr.stop()
 })
 
+test('usagePollSeconds=0 keeps polling disabled', () => {
+  const mgr = newManager({ usagePollSeconds: 0 })
+  assert.equal(mgr.usage.pollSeconds, 0)
+  assert.equal(mgr.usage.timer, null)
+})
+
+test('background output, replayed history and late duplicate updates never enter a task', async () => {
+  const mgr = newManager()
+  const { task } = mgr.submitTask('sess-bg', { prompt: '请评审方案正文', source: 'panel' })
+  const done = await mgr.waitForTask('sess-bg', task.id, 20_000)
+  assert.equal(done.task.status, 'completed', done.task.error || '')
+  const sr = mgr.getSession('sess-bg')
+  const found = threadsMod.findTaskAnywhere(sr.store, task.id)
+  const thread = found.thread
+  const sid = thread.acpSessionId
+  found.task.messageIds = ['msg-old']
+
+  // Late chunk of the finished task is dropped (neither in task nor in background).
+  mgr.onSessionUpdate('sess-bg', {
+    sessionId: sid,
+    update: { sessionUpdate: 'agent_message_chunk', messageId: 'msg-old', content: { type: 'text', text: 'LATE-OLD' } },
+  })
+  assert.ok(!JSON.stringify(mgr.state('sess-bg').thread).includes('LATE-OLD'))
+
+  // Chunks replayed while resume/load is running are ignored.
+  const rt = [...sr.runtimes.values()][0]
+  rt.replayingSessionId = sid
+  mgr.onSessionUpdate('sess-bg', {
+    sessionId: sid,
+    update: { sessionUpdate: 'agent_message_chunk', messageId: 'msg-replay', content: { type: 'text', text: 'REPLAYED' } },
+  })
+  rt.replayingSessionId = null
+  assert.ok(!JSON.stringify(mgr.state('sess-bg').thread).includes('REPLAYED'))
+
+  // New output while no task is active is kept as thread background.
+  mgr.onSessionUpdate('sess-bg', {
+    sessionId: sid,
+    update: { sessionUpdate: 'agent_message_chunk', messageId: 'msg-bg', content: { type: 'text', text: '后台一句' } },
+  })
+  const st = mgr.state('sess-bg')
+  assert.match(st.thread.background.resultText, /后台一句/)
+  assert.equal(st.thread.background.resultText.includes('LATE-OLD'), false)
+
+  // The next task starts clean: background is not its result.
+  const { task: next } = mgr.submitTask('sess-bg', { prompt: '第二个任务', source: 'panel' })
+  const nextDone = await mgr.waitForTask('sess-bg', next.id, 20_000)
+  assert.equal(nextDone.task.status, 'completed', nextDone.task.error || '')
+  assert.ok(!nextDone.task.resultText.includes('后台一句'))
+  await mgr.stop()
+})
+
 test('threads: select / rename / delete and active-task guard', async () => {
   const mgr = newManager()
   const a = mgr.createThread('sess-threads', { cwd: work, title: 'A' })
@@ -319,4 +383,60 @@ test('threads: select / rename / delete and active-task guard', async () => {
   await mgr.deleteThread('sess-threads', b.id)
   assert.equal(mgr.state('sess-threads').threads.length, 1)
   await mgr.stop()
+})
+
+test('SSE subscribers are isolated per DSH session', async () => {
+  const mgr = newManager()
+  const listen = (sessionId) => {
+    const events = []
+    let closed = false
+    const res = {
+      writableEnded: false,
+      write(chunk) {
+        for (const part of String(chunk).split('\n\n')) {
+          if (part.startsWith('data: ')) events.push(JSON.parse(part.slice(6)))
+        }
+      },
+      end() { closed = true },
+      on() {},
+    }
+    const { unsubscribe, token } = mgr.addSubscriber(res, sessionId)
+    return { events, unsubscribe, token, isClosed: () => closed }
+  }
+  assert.throws(() => mgr.addSubscriber({ write() {}, on() {}, end() {} }), /sessionId/)
+  const a = listen('sess-a')
+  const b = listen('sess-b')
+  mgr.broadcast({ type: 'task', dshSessionId: 'sess-a', task: { id: 't1', status: 'running' } })
+  mgr.broadcast({ type: 'usage', usage: { available: true } })
+  assert.deepEqual(a.events.map((e) => e.type), ['task', 'usage'])
+  assert.deepEqual(b.events.map((e) => e.type), ['usage'])
+  assert.ok(typeof a.token === 'string' && a.token.length >= 24)
+  assert.equal(mgr.hasPanelToken('sess-a', a.token), true)
+  assert.equal(mgr.hasPanelToken('sess-b', a.token), false)
+  assert.equal(mgr.hasPanelToken('sess-a', 'wrong'), false)
+  a.unsubscribe()
+  b.unsubscribe()
+  assert.equal(mgr.hasPanelToken('sess-a', a.token), false)
+  mgr.broadcast({ type: 'task', dshSessionId: 'sess-a', task: { id: 't2', status: 'running' } })
+  assert.equal(a.events.length, 2)
+  await mgr.stop()
+})
+
+test('initialize failure stops the spawned ACP child (no orphan process)', async () => {
+  const { AcpClient } = await import('../lib/acp.js')
+  process.env.FAKE_NO_INIT = '1'
+  const client = new AcpClient({ bin: fakeBin, cwd: work, initTimeoutMs: 200 })
+  try {
+    await assert.rejects(() => client.start(), /超时/)
+    assert.equal(client.exited, true)
+    const pid = client.pid
+    await sleep(200)
+    if (pid) {
+      let alive = true
+      try { process.kill(pid, 0) } catch { alive = false }
+      assert.equal(alive, false, 'kimi acp child should have been stopped after initialize failure')
+    }
+  } finally {
+    delete process.env.FAKE_NO_INIT
+  }
 })

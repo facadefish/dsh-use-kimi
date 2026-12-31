@@ -109,13 +109,13 @@ dsh plugin --profile web add .
 | :--- | :--- | :--- |
 | `kimi_handoff` | 把评审/验收任务交给 Kimi，写入当前协同线程 | `prompt`（必填）、`title`、`context`、`kind`（`handoff`/`followup`）、`model`、`thinking`、`mode`（`default`/`plan`/`auto`/`yolo`）、`wait`（秒，默认 0，上限 900） |
 | `kimi_status` | 非阻塞查任务状态；不传 `taskId` 时列当前线程最近任务 | `taskId`、`limit` |
-| `kimi_wait` | 阻塞等待任务结束并取回结果；**超时如实返回”仍在等待”，不当作失败** | `taskId`、`timeout`（秒，默认 300，上限 900） |
+| `kimi_wait` | 阻塞等待任务结束并取回结果；**超时如实返回”仍在等待”，不当作失败** | `taskId`、`timeoutSeconds`（秒，默认 300，上限 900） |
 | `kimi_cancel` | 只取消任务当前回合（`session/cancel`），不杀进程、不删线程 | `taskId` |
 | `kimi_usage` | 只读查看 Kimi 额度/用量/重置时间/压力档与建议 | 无 |
 
 **故意不提供的工具**：
 
-- 任何审批应答工具（`kimi_approve` 等）——审批只能由右侧面板的用户操作；
+- 任何审批应答工具（`kimi_approve` 等）——审批只能由右侧面板的用户操作（`Origin` + 面板实时 token 双校验，且模型侧工具输出看不到审批 id/选项）；
 - `kimi_followup` 模型工具——底部输入框已可追问，模型侧可在 `kimi_handoff` 传 `kind: "followup"` 继续同线程任务；
 - `kimi_sessions`、`kimi_delete` 等全部 Kimi 会话管理。
 
@@ -138,7 +138,7 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 - **线程与任务**（`lib/threads.js` + `lib/manager.js`）：每个 DSH 会话持久化到 `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`，记录线程、ACP sessionId、cwd、配置与任务清单（含每次尝试记录）。重启后尝试 `session/resume`，失败会给出可见提示并允许新建线程。
 - **权限模式**：`session/new` 后立即 `session/set_mode` → `default` 并回读确认；之后每次新建/恢复都会校验模式，读回不一致直接失败，不会在未知模式下发 prompt。
 - **额度**（`lib/usage.js`）：读取本机 `~/.kimi-code/server.token` 与运行中的 `kimi web` 实例地址，带 token 请求只读 OAuth 接口；不写 token 到磁盘/SSE/工具输出。
-- **路由**（`lib/routes.js`）：同源 `/kimi/api/*`（`state`、`settings`、`usage`、`events`、`threads/...`、`tasks/...`、`permissions/:id/resolve`），带 Origin 校验，不对外网开放。
+- **路由**（`lib/routes.js`）：同源 `/kimi/api/*`（`state`、`settings`、`usage`、`events`、`threads/...`、`tasks/...`、`permissions/:id/resolve`），带 Origin 校验，不对外网开放；SSE 事件只投递订阅该 `sessionId` 的连接；写操作无 `Origin` 直接 403，审批另需该连接签发的 `x-kimi-panel-token`。
 
 <a id="security"></a>
 

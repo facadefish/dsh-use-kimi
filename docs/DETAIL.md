@@ -36,7 +36,7 @@
 
 仅五个：`kimi_handoff`、`kimi_status`、`kimi_wait`、`kimi_cancel`、`kimi_usage`。细节见 README「五个工具」。
 
-- 没有审批应答工具；审批只能由面板 `POST /kimi/api/permissions/<id>/resolve` 触发。
+- 没有审批应答工具；审批只能由面板 `POST /kimi/api/permissions/<id>/resolve` 触发（`Origin` + SSE 连接签发的一次性 `x-kimi-panel-token`）；模型侧工具视图不返回审批 id/options。
 - 没有 `kimi_sessions`：不列出/不读取其它 Kimi Code 会话。
 - `kimi_wait` 超时返回 `timedOut: true`，不把任务标成失败。
 
@@ -66,7 +66,7 @@
 
 ## 同源路由（`lib/routes.js`）
 
-前缀 `/kimi/api`，检查请求 Origin（跨源返回 403），请求体上限 1 MB。
+前缀 `/kimi/api`，检查请求 Origin（跨源返回 403；写操作缺 Origin 也返回 403），请求体上限 1 MB；SSE 按 `sessionId` 隔离投递。
 
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |

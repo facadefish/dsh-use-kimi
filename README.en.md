@@ -136,7 +136,7 @@ Browser "Kimi Collaboration" panel ◀── SSE /kimi/api/events ── Host (t
 - **Threads & tasks** (`lib/threads.js` + `lib/manager.js`): persisted per DSH session at `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json` (thread, ACP sessionId, cwd, config, task list with attempts). After restart it tries `session/resume`; on failure it shows a notice and falls back to a fresh Kimi session.
 - **Permission modes**: after `session/new` the manager calls `session/set_mode` → `default` and reads back the effective mode; mismatch fails closed before any prompt.
 - **Quota** (`lib/usage.js`): reads `~/.kimi-code/server.token` and running `kimi web` instances, calls the read-only OAuth endpoint with the token; the token never leaves the Host process.
-- **Routes** (`lib/routes.js`): same-origin `/kimi/api/*` (`state`, `settings`, `usage`, `events`, `threads/...`, `tasks/...`, `permissions/:id/resolve`) with Origin checks.
+- **Routes** (`lib/routes.js`): same-origin `/kimi/api/*` (`state`, `settings`, `usage`, `events`, `threads/...`, `tasks/...`, `permissions/:id/resolve`) with Origin checks; SSE events only reach the matching `sessionId` stream, and approvals additionally require the per-connection `x-kimi-panel-token`.
 
 <a id="security"></a>
 

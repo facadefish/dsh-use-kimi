@@ -20,7 +20,7 @@
   - `dsh.client.inject` 保留 `@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-sidebar-right`；`dsh.client.platform = 'web'`。
   - 无任何 `@deepseek-ai/*` 运行时依赖；`client.js` 由 `window.__ModuleLoader__` 注入 `react` 与服务。
 - **本仓验证**（零外部额度）：
-  - `npm test` 20/20 通过：假 `kimi acp`（`tests/fake-kimi.mjs`）驱动真实 `lib/manager.js` + `lib/acp.js`，覆盖 handoff、审批挂起/批准/拒绝/取消、模式回读失败、恢复与回退、空闲回收、线程选择/重命名/删除/活动任务保护、manifest 校验、`index.js` 冒烟（路由 + 5 工具 + 跨源 403 + 设置更新）。
+  - `npm test` 24/24 通过：假 `kimi acp`（`tests/fake-kimi.mjs`）驱动真实 `lib/manager.js` + `lib/acp.js`，覆盖 handoff、审批挂起/批准/拒绝/取消、模型侧审批字段剥离、模型传 `mode` 拒绝、模式回读失败、恢复与回退、回放/后台/迟到更新隔离、空闲回收、SSE 会话隔离与面板 token、无 Origin/无 token 审批被拒、初始化失败子进程清理、线程选择/重命名/删除/活动任务保护、`manifest 校验`、`index.js` 冒烟（路由 + 5 工具 + 跨源 403 + 设置更新）。
   - 真实 `kimi acp`（2.x）手测记录：`initialize`/`session/new`/`session/set_mode`/`session/set_config_option`/`session/prompt` 通；`default` 模式写文件触发 `session/request_permission`（options `approve_once`/`approve_always`/`reject`，`toolCall` 含 title/kind/content/rawInput/locations），`allow_once` 后写入成功；Bash `echo` 在 `default` 下直接执行；`session/list` 会列出其它客户端创建的会话（插件不展示）。
 - **未在真实 DSH Web 中重新验证的项目**（发布前待做）：实际加载本插件后的右侧栏 tab 打开/定位、`openTab(params)` 与 navigation revision、SSE 自动展开、卸载后子进程回收、`default` 模式审批卡在真实浏览器中的交互。
 

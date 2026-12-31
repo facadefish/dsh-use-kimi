@@ -52,16 +52,18 @@
    - 无 ACP 客户端则 `ensureClient`：`new AcpClient(...)` → `start()`（`initialize` + spawn）→ `session/new`（或 `session/resume`）→ `session/set_mode('default')` → 校验 → 应用线程 config（model/thinking/mode 覆盖，若指定）。
    - `startAttempt` 记录尝试；发送 `session/prompt`（任务 prompt 拼装为带 `## 任务` 等标题的文本）。
 4. Kimi 流式 `session/update` → `manager.onSessionUpdate` → `applySessionUpdate` 更新任务（文本/思考/工具/计划/用量），并通过 `broadcast` 推送 `delta`/`tool`/`plan`/`task` 等 SSE 事件。
-5. 若 Kimi 发 `session/request_permission` → `manager` 挂起审批（任务 `waiting_permission`，记录 `pendingPermissions`，推送 `task` 事件），此时不回包。
-6. 面板 POST `/permissions/:id/resolve` → `resolvePermission` 校验 `optionId` 属于该请求的 options → 回包 → 任务恢复 `running`。
+5. 若 Kimi 发 `session/request_permission` → `manager` 挂起审批（任务 `waiting_permission`，记录 `pendingPermissions`，推送只带 `toolCall` 摘要和 `options` 的 `task` 事件给同会话订阅者），此时不回包。模型侧工具视图（`modelFacing`）不返回 `permission`（`permission: null` + `awaitingApproval`），模型看不到审批 id 与 `optionId`。
+6. 面板 POST `/permissions/:id/resolve` → 路由校验同源 `Origin` 且 `x-kimi-panel-token` 等于该 SSE 连接签发的一次性面板 token（仅面板内存持有）→ `resolvePermission` 校验 `optionId` 属于该请求的 options → 回包 → 任务恢复 `running`。模型通过 Bash 走 HTTP 无法为此请求伪造 Origin 与实时 token。
 7. `session/prompt` 返回 `{stopReason}` → 任务 `completed`（或按 stopReason/异常标 `failed`/`cancelled`/`interrupted`）；`settleWaiters` 唤醒 `kimi_wait` / `waitForTask` 的等待者。
 8. 工具若带 `wait`，调用 `waitTaskForTool` 等待并返回；超时只返回 `timedOut:true`。
 
 ### 面板与事件
 
-- `GET /kimi/api/state` 返回 `{ok, dshSessionId, settings, connection, threads, thread, tasks, pendingPermissions, usage}`。
-- 面板挂一条 `EventSource('/kimi/api/events')`，按事件 `sessionId` 过滤；`task` 事件驱动任务卡刷新，`delta` 流式追加文本，`state`/`settings`/`usage` 更新顶栏。
-- 主 Agent 提交任务时，`client.js` 的全局 SSE 监听在当前 `sidebarRight.mounted` 等于该 DSH 会话时自动 `openTab('kimi-collaboration', {params:{sessionId}})`。
+- `GET /kimi/api/state?sessionId=` 返回该会话的 `{ok, dshSessionId, settings, connection, threads, thread, tasks, pendingPermissions, usage}`。
+- 面板挂一条 `EventSource('/kimi/api/events?sessionId=<当前会话>')`；manager 为每条 SSE 连接签发随机 `panel-token`（只在该流上发送）。带 `dshSessionId` 的事件只投递同会话订阅者，无会话归属的 `usage`/`settings` 广播给所有连接。
+- `task` 事件驱动任务卡刷新，`delta` 流式追加文本，`state`/`settings`/`usage` 更新顶栏。会话切换时面板用 `sidRef` 丢弃旧会话的在途响应与事件。
+- 任务之外收到的 Kimi 输出（后台回合）记入 `thread.background`，面板单独展示，不混入任何任务的 `resultText`；`session/load`/`resume` 回放期间的历史更新被忽略。
+- 主 Agent 提交任务时，`client.js` 的 SSE 监听在当前 `sidebarRight.mounted` 等于该 DSH 会话时自动 `openTab('kimi-collaboration', {params:{sessionId, taskId}})`。
 
 ### 重启与恢复
 
@@ -117,5 +119,7 @@
 - **不依赖 `@deepseek-ai/*`**：`index.js` 不 import DSH 运行时包；客户端通过 `window.__ModuleLoader__` 注入 `react`/服务。避免安装时模块解析失败与版本漂移。
 - **自实现 ACP 客户端**：保持零第三方依赖；协议面（请求/通知/反向请求）可控，且 DSH `subagent-acp` 的依赖在 profile 顶层不可用。
 - **线程按 DSH 会话分文件**：删除/归档 DSH 会话后其线程文件仍在磁盘，可人工清理；不同 DSH 会话的线程互不可见。
-- **审批只走 HTTP 同源路由**：与工具解耦，模型无法伪造；`Origin` 校验 + JSON POST。
+- **审批只走 HTTP 同源路由**：与工具解耦；`Origin` 校验 + JSON POST + 仅面板内存持有的 `x-kimi-panel-token`；工具输出的 `modelFacing` 视图剥离审批 id/options；`mode` 只能由面板/用户设置，模型工具与 `source:'agent'` 任务传 `mode` 被拒绝。
+- **权限模式默认人工审批**：`session/new` / `resume` 后显式 `set_mode('default')` 并回读校验，不一致则 fail closed。
+- **零残留**：`AcpClient.start()` 失败时自行 `stop()` 结束子进程；Windows 用 `taskkill /T /F` 清理进程树。
 - **KAP 只读额度**：不维护 KAP 连接状态与 WS，不自动拉起 `kimi web`，降低失败模式与复杂度。

@@ -87,6 +87,44 @@ test('plugin apply registers routes + five tools, serves /kimi/api/state, and ru
     assert.equal(after.thread.tasks.length, 1)
     assert.equal(after.thread.tasks[0].status, 'completed')
 
+    // Security: the model-facing handoff tool cannot choose/raise the permission mode.
+    const handoffTool = tools.find((t) => t.name === 'kimi_handoff')
+    assert.equal(handoffTool.parameters.properties.mode, undefined)
+
+    // Security: SSE requires a sessionId and only receives its own session's events.
+    const noSid = await fetch(`${base}/kimi/api/events`)
+    assert.equal(noSid.status, 400)
+    await noSid.text()
+
+    const ac = new AbortController()
+    const streamRes = await fetch(`${base}/kimi/api/events?sessionId=dsh-sess-1`, { signal: ac.signal })
+    assert.equal(streamRes.status, 200)
+    assert.match(String(streamRes.headers.get('content-type')), /text\/event-stream/)
+    const reader = streamRes.body.getReader()
+    const decoder = new TextDecoder()
+    let seen = ''
+    const pump = (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (done) break
+          seen += decoder.decode(value, { stream: true })
+        }
+      } catch { /* aborted */ }
+    })()
+    await new Promise((r) => setTimeout(r, 50))
+    await handoff.execute({ prompt: '本会话的隔离验证', title: '隔离-A', wait: 30 }, { agent: { id: 'dsh-sess-1' } })
+    await new Promise((r) => setTimeout(r, 100))
+    await handoff.execute({ prompt: '另一个会话的隔离验证', title: '隔离-B', wait: 30 }, { agent: { id: 'dsh-sess-2' } })
+    await new Promise((r) => setTimeout(r, 150))
+    ac.abort()
+    await pump
+    assert.ok(seen.includes('"type":"panel-token"'), 'SSE should disclose the panel approval token')
+    assert.ok(seen.includes('dsh-sess-1'), 'SSE did not receive own session events')
+    assert.ok(seen.includes('隔离-A'), 'SSE did not receive own session task')
+    assert.ok(!seen.includes('dsh-sess-2'), 'SSE leaked another session event')
+    assert.ok(!seen.includes('隔离-B'), 'SSE leaked another session task')
+
     // cross-origin rejected
     const cross = await fetch(`${base}/kimi/api/state?sessionId=dsh-sess-1`, { headers: { origin: 'http://evil.example' } })
     assert.equal(cross.status, 403)
@@ -97,11 +135,29 @@ test('plugin apply registers routes + five tools, serves /kimi/api/state, and ru
     // POST settings route updates disk settings
     const setRes = await fetch(`${base}/kimi/api/settings`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: base },
       body: JSON.stringify({ idleMinutes: 7 }),
     }).then((r) => r.json())
     assert.equal(setRes.ok, true)
     assert.equal(setRes.settings.idleMinutes, 7)
+
+    // State-changing calls without Origin (non-browser / model shell) are rejected.
+    const noOrigin = await fetch(`${base}/kimi/api/settings`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ idleMinutes: 8 }),
+    })
+    assert.equal(noOrigin.status, 403)
+    await noOrigin.text()
+
+    // Approval from a browser origin but without the live panel token is rejected.
+    const noToken = await fetch(`${base}/kimi/api/permissions/perm-x/resolve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base },
+      body: JSON.stringify({ sessionId: 'dsh-sess-1', optionId: 'allow_once' }),
+    })
+    assert.equal(noToken.status, 403)
+    assert.match(await noToken.text(), /侧栏/)
   } finally {
     await new Promise((resolve) => server.close(resolve))
     for (const { d } of disposers) {

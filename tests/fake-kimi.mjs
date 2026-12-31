@@ -8,6 +8,7 @@
  *   FAKE_NO_MODE_OPTION=1  -> session/new/config options omit the `mode` option
  *   FAKE_MODE_LIE=1        -> set_config_option reports the old mode in the read-back
  *   FAKE_NO_RESUME=1       -> session/resume and session/load fail
+ *   FAKE_NO_INIT=1         -> never answer `initialize` (handshake timeout test)
  */
 import readline from 'node:readline'
 
@@ -128,6 +129,7 @@ function err(code, message) {
 async function handleRequest(id, method, params) {
   switch (method) {
     case 'initialize':
+      if (env.FAKE_NO_INIT === '1') return new Promise(() => {})
       return {
         protocolVersion: 1,
         agentCapabilities: { loadSession: true },

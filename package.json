@@ -1,7 +1,7 @@
 {
   "name": "dsh-use-kimi",
   "version": "0.4.0",
-  "description": "Kimi 协同台 — DeepSeek Harness (DSH) 插件：把本机 Kimi Code 通过 ACP 作为只读副服务接入右侧栏，提供任务交办、额度用量、流式进度、人工审批与结果回看。",
+  "description": "Kimi 协同台 — DeepSeek Harness (DSH) 插件：把本机 Kimi Code 通过 ACP 作为副服务接入右侧栏，提供任务交办、额度用量、流式进度、人工审批与结果回看。",
   "icon": "./icon.svg",
   "type": "module",
   "main": "index.js",
@@ -47,8 +47,7 @@
     "locale/*.json",
     "docs",
     "icon.svg",
-    "assets",
-    "screenshots.json"
+    "assets"
   ],
   "dsh": {
     "manifestVersion": 1,
