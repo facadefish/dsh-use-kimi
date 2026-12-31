@@ -10,8 +10,8 @@
 
 - **`kimi_followup` 工具**（第 6 个模型工具）：在同一条 Kimi 线程追加任务/追问（保留上下文），不换线程；参数 `taskId`（必填）、`prompt`（必填）、`title`、`wait`（秒，默认 0，上限 900）；只向调用方当前 DSH 会话自己的线程追加，跨会话拒绝；忙碌时如实返回 `queued`、`busy`、`blockedByTaskId`、`queuePosition`，不取消在跑任务。`kimi_handoff` 不再有 `kind` 参数（`followup` 走独立工具）。
 - **线程配置运行时切换**：`updateThreadConfig` 在 Kimi 会话在线且空闲时调用 `session/set_config_option` 立即生效并逐项回读校验，未知模型/不支持的思考档拒绝并保持原配置；部分生效时自动回滚到切换前的实际值，失败详情含 `expected`/`actual`/`rollback`（`lib/routes.js` 的 `fail()` 透传 `err.details`）。会话忙碌或离线时只保存期望值，在下次任务启动时应用；面板分别显示「实际生效」与「待生效（下一次任务应用）」。
-- **工具轨迹详情**：任务按 `toolCallId` 合并乱序的 `tool_call` / `tool_call_update`（含先 update 后 call），已结束的工具不会被迟到的 `pending` 降级；保留命令/路径等输入、状态、输出摘录与位置；`rawInput` 超长截断（单工具原始输入 16000、内容 8000、content JSON 32000、单任务工具总计 160000 字符；超出时从最早的工具起清空详情并标记「较旧工具详情已省略」，被整体省略的旧工具聚合成一条计数标记；之后仅改状态的更新不会抹掉省略标记）。面板工具行可展开看详情并复制；任何预算清理都会广播完整工具列表。
-- **重发/重试元数据**：重发任务带 `resendOf`、`rootTaskId`、`revision`（同根递增），面板与工具视图显示 `#N`、`r`、`重发自 #m` 标签。
+- **工具轨迹详情**：任务按 `toolCallId` 合并乱序的 `tool_call` / `tool_call_update`（含先 update 后 call），已结束的工具不会被迟到的 `pending` 降级；保留命令/路径等输入、状态、输出摘录与位置；`rawInput` 超长截断（单工具原始输入 16000、内容 8000、content JSON 32000、单任务工具总计 160000 字符；超出时从最早的工具起清空详情并标记 `omittedDetail`，面板按中英 locale 显示「较旧工具详情已省略」；被整体省略的旧工具聚合成一条带 `omittedCount` 的计数标记，多轮预算只增不减，被驱逐的工具留下有界 tombstone，不会被迟到事件复活；单个超大 content 截断后再按实际序列化长度兜底到上限内；之后仅改状态的更新不会抹掉省略标记）。面板工具行可展开看详情并复制；任何预算清理都会广播完整工具列表。
+- **重发/重试元数据**：重发任务带 `resendOf`、`rootTaskId`、`revision`（同根递增），面板显示「重发 vN」标签（悬停提示原任务 `rootTaskId`），工具视图显示「重发第 N 版（原任务 …）」。
 - **`kimi_status` 更完整**：不传 `taskId` 时返回当前线程最近任务摘要（`limit` 默认 5、上限 50），含 `attempt`/`rootTaskId`/`revision`/`resendOf`/队列信息。
 
 ### 修复 / 调整
@@ -23,7 +23,7 @@
 
 ### 验证状态
 
-- `npm test` 40/40 通过（含 33 项之后的 7 项复审回归：工具模型侧渲染暴露队列/忙碌/超时、终态粘住与迟到 pending、未知内容类型下的预算硬上限与 `tools` 广播、旧 `resendOf` 链合并为 `rootTaskId`/`revision` 家族、评审者行独立静态 seam 且配置区无评审者、中英词典对齐与主题色变量）；`docs/COMPATIBILITY.md` 已补 v0.4.1 段。v0.4.1 的面板 UI 改动未重新在真实浏览器逐项点验（有客户端源码契约测试）。
+- `npm test` 45/45 通过（含两轮复审回归共 12 项：工具模型侧渲染与 `execute()` 暴露队列/忙碌/超时且以当前状态为准、驱逐 tombstone 防复活、未知内容类型与超大单项内容的预算硬上限、聚合省略计数单调、旧 `resendOf` 链合并及已有家族幂等保留、评审者行独立静态 seam 且配置区无评审者、中英词典对齐与主题色变量、省略标记文案走 locale）；`docs/COMPATIBILITY.md` 已补 v0.4.1 段。v0.4.1 的面板 UI 改动未重新在真实浏览器逐项点验（有客户端源码契约测试）。
 
 ## 0.4.0 — 2026-12-31
 

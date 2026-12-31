@@ -721,7 +721,8 @@ test('threads: tool trace merges out-of-order updates, truncates oversized paylo
   }
   const total = task.tools.reduce((n, t) => n + (t.rawInputText || '').length + (t.contentText || '').length, 0)
   assert.ok(total <= threadsMod.MAX_TASK_TOOL_CHARS + 8000, `tool trace total ${total} exceeds budget`)
-  assert.ok(task.tools.slice(0, 10).some((t) => /较旧工具详情已省略/.test(t.contentText || '')))
+  // Omission is structural (omittedDetail flag); user-visible copy comes from the panel locale.
+  assert.ok(task.tools.slice(0, 10).some((t) => t.omittedDetail === true && !/较旧工具详情已省略/.test(t.contentText || '')))
   const newest = task.tools[task.tools.length - 1]
   assert.ok(newest.contentText.length > 5000, 'newest tool details must be kept')
 })

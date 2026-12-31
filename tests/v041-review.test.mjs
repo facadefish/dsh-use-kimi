@@ -32,12 +32,54 @@ test('S1: model-facing followup/handoff/wait renderings expose queue, busy and t
   const render = (name, value) => defs[name].output.render({}, value)[0].text
   const running = { taskId: 't2', status: 'running', title: '追问', resultText: '' }
   const busy = render('kimi_followup', { task: { ...running, status: 'queued' }, busy: true, queuePosition: 2, blockedByTaskId: 't1', status: 'queued' })
-  assert.match(busy, /线程正忙：追问已排队（第 2 位，等待任务 t1）/u)
+  assert.match(busy, /线程正忙：任务已排队（第 2 位，等待任务 t1）/u)
   assert.match(busy, /\[排队中\]/u)
   const timedOut = render('kimi_wait', { task: running, timedOut: true })
   assert.match(timedOut, /等待超时/u)
   assert.match(timedOut, /不是失败/u)
   assert.match(render('kimi_handoff', { task: { taskId: 't3', status: 'completed', title: '评审', resultText: '结论' } }), /结论/u)
+})
+
+test('S1: execute() reports queued-at-submit then running-after-wait from current status, not stale busy', async () => {
+  const defs = {}
+  const waits = []
+  const stub = {
+    submitTask() { return { task: { id: 't1' }, thread: { id: 'th1' } } },
+    followupTask() {
+      return { task: { id: 't2' }, thread: { id: 'th1' }, busy: true, blockedByTaskId: 't1', queuePosition: 2, status: 'queued' }
+    },
+    selectThread() {},
+    waitTaskForTool(sid, id, ms) {
+      waits.push({ sid, id, ms })
+      // Task started running while we waited, but the wait itself timed out (still working).
+      return {
+        ok: false,
+        task: { taskId: id, status: 'running', title: 'q', resultText: '' },
+        timedOut: true,
+        busy: false,
+        blockedByTaskId: null,
+        queuePosition: 0,
+      }
+    },
+    getTaskView() { throw new Error('getTaskView must not be used when wait > 0') },
+  }
+  registerTools({ tools: { register(def) { defs[def.name] = def; return () => {} } } }, stub)
+  const exec = { agent: { id: 'sess-s1-exec' } }
+  const follow = await defs.kimi_followup.execute({ taskId: 't1', prompt: '继续', wait: 5 }, exec)
+  assert.equal(follow.status, 'running')
+  assert.equal(follow.busy, false)
+  assert.equal(follow.queuePosition, 0)
+  assert.equal(follow.timedOut, true)
+  const followText = defs.kimi_followup.output.render({}, follow)[0].text
+  assert.match(followText, /等待超时/u)
+  assert.doesNotMatch(followText, /尚未开始执行/u, 'a running task must not be reported as not started')
+  const handoff = await defs.kimi_handoff.execute({ prompt: '评审', wait: 5 }, exec)
+  assert.equal(handoff.status, 'running')
+  assert.equal(handoff.busy, false)
+  assert.equal(handoff.queuePosition, 0)
+  assert.equal(waits.length, 2)
+  assert.equal(waits[0].id, 't2')
+  assert.equal(waits[1].id, 't1')
 })
 
 // ------------------------------------------------------------------ S2 + S3 threads
@@ -57,6 +99,43 @@ test('S2: a late tool_call(pending) cannot downgrade a finished tool', () => {
   threads.applySessionUpdate(task, { sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'failed' })
   threads.applySessionUpdate(task, { sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'in_progress' })
   assert.equal(task.tools[0].status, 'completed')
+})
+
+test('S2: evicted terminal tools get tombstones and a late pending tool_call cannot resurrect them', () => {
+  const store = threads.createEmptyStore('sess-s2-evicted')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  threads.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call', toolCallId: 'old-done', title: 'Done', kind: 'execute', status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: 'ok' } }],
+  })
+  threads.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call', toolCallId: 'old-failed', title: 'Failed', kind: 'execute', status: 'failed',
+    content: [{ type: 'content', content: { type: 'text', text: 'boom' } }],
+  })
+  for (let i = 0; i < 60; i += 1) {
+    threads.applySessionUpdate(task, {
+      sessionUpdate: 'tool_call', toolCallId: `big${i}`, title: `Big${i}`, kind: 'execute', status: 'completed',
+      rawInput: { data: 'z'.repeat(5000) },
+      content: [{ type: 'content', content: { type: 'text', text: 'w'.repeat(6000) } }],
+    })
+  }
+  assert.ok(!task.tools.some((t) => t.toolCallId === 'old-done'), 'old completed tool must be evicted')
+  assert.ok(!task.tools.some((t) => t.toolCallId === 'old-failed'), 'old failed tool must be evicted')
+  const tomb = task.evictedTools.find((e) => e.toolCallId === 'old-done')
+  assert.ok(tomb, 'evicted tool must leave a tombstone')
+  assert.ok(task.evictedTools.length <= threads.MAX_EVICTED_TOOL_TOMBSTONES)
+  const markerBefore = task.tools.find((t) => t.omitted)
+  assert.ok(markerBefore && markerBefore.omittedCount > 0)
+  const countBefore = markerBefore.omittedCount
+  const lenBefore = task.tools.length
+  for (const id of ['old-done', 'old-failed']) {
+    threads.applySessionUpdate(task, { sessionUpdate: 'tool_call', toolCallId: id, status: 'pending', title: 'Late' })
+    threads.applySessionUpdate(task, { sessionUpdate: 'tool_call_update', toolCallId: id, status: 'in_progress' })
+  }
+  assert.equal(task.tools.some((t) => t.toolCallId === 'old-done' || t.toolCallId === 'old-failed'), false, 'late pending events must not resurrect evicted tools')
+  assert.equal(task.tools.length, lenBefore)
+  assert.equal(task.tools.find((t) => t.omitted).omittedCount, countBefore)
 })
 
 test('S3: tool budget caps serialized size even with unknown content types and broadcasts full list', () => {
@@ -94,14 +173,63 @@ test('S3: tool budget caps serialized size even with unknown content types and b
   assert.ok(newest.contentText.length > 5000, 'newest tool detail must be kept')
   const stripped = task.tools.filter((t) => t.omittedDetail)
   assert.ok(stripped.length > 0, 'older tools must be marked omitted')
-  assert.ok(stripped.every((t) => t.omitted || /较旧工具详情已省略/.test(t.contentText)))
+  assert.ok(stripped.every((t) => t.omitted || (t.omittedDetail && !/较旧工具详情已省略/.test(t.contentText || ''))))
   const evicted = stripped.find((t) => !t.omitted)
   assert.ok(evicted, 'expected at least one detail-stripped (not aggregated) tool')
   // status-only update must not clear the omission marker
   threads.applySessionUpdate(task, { sessionUpdate: 'tool_call_update', toolCallId: evicted.toolCallId, status: 'completed' })
   const after = task.tools.find((t) => t.toolCallId === evicted.toolCallId)
   assert.equal(after.omittedDetail, true)
-  assert.match(after.contentText, /较旧工具详情已省略/)
+  assert.ok(!/较旧工具详情已省略/.test(after.contentText || ''), 'user-visible copy must not be persisted; the panel localizes it')
+})
+
+test('S3: oversized single terminal content is collapsed to a bounded fallback representation', () => {
+  const store = threads.createEmptyStore('sess-s3-single')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  threads.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call', toolCallId: 'term', title: 'Term', kind: 'execute', status: 'completed',
+    content: [{ type: 'terminal', terminalId: 'term-1', content: 'x'.repeat(40049) }],
+  })
+  const tool = task.tools[0]
+  assert.ok(JSON.stringify(tool.content).length <= threads.MAX_TOOL_CONTENT_JSON,
+    `content JSON ${JSON.stringify(tool.content).length} exceeds cap`)
+  assert.equal(tool.content.length, 1)
+  // Either the known terminal shape is reduced to terminalId or the fallback keeps only a
+  // bounded _text excerpt; the 40049-char raw content must never survive.
+  assert.ok(!JSON.stringify(tool.content).includes('x'.repeat(100)), 'oversized terminal content must not be retained')
+  assert.equal(tool.truncated, true)
+})
+
+test('S3: aggregated omission count grows monotonically across budget passes', () => {
+  const store = threads.createEmptyStore('sess-s3-count')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  let total = 0
+  const push = (id) => {
+    total += 1
+    threads.applySessionUpdate(task, {
+      sessionUpdate: 'tool_call', toolCallId: id, title: `T-${id}`, kind: 'execute', status: 'completed',
+      rawInput: { data: 'z'.repeat(3000) },
+      content: [{ type: 'content', content: { type: 'text', text: 'w'.repeat(4000) } }],
+    })
+  }
+  for (let round = 0; round < 6; round += 1) {
+    for (let i = 0; i < 40; i += 1) push(`r${round}-${i}`)
+    const marker = task.tools.find((t) => t.kind === 'omitted' && t.omitted)
+    if (marker) {
+      const real = task.tools.length - 1
+      assert.equal(marker.omittedCount, total - real, `round ${round}: omittedCount must account for every evicted tool`)
+      assert.ok(JSON.stringify(task.tools).length <= threads.MAX_TASK_TOOL_CHARS)
+      // re-running the budget pass must not reset or double the count
+      threads.enforceTaskToolBudget(task)
+      const markerAgain = task.tools.find((t) => t.kind === 'omitted' && t.omitted)
+      assert.equal(markerAgain.omittedCount, total - real)
+    }
+  }
+  const finalMarker = task.tools.find((t) => t.kind === 'omitted' && t.omitted)
+  assert.ok(finalMarker && finalMarker.omittedCount > 100, 'expected a large aggregate count after multiple rounds')
+  assert.equal(finalMarker.title, '', 'marker must not store user-visible Chinese copy')
 })
 
 // ------------------------------------------------------------------ S3 manager broadcast
@@ -183,6 +311,36 @@ test('S4: legacy resendOf chains become one root family with revisions v1/v2/v3 
   await mgr.stop()
 })
 
+test('S4: normalizeStore is idempotent and never rewrites an existing valid family or a trimmed source', () => {
+  const store = threads.createEmptyStore('sess-s4-idem')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const mk = (id, seq, extra) => ({
+    id, seq, title: id, prompt: `prompt-${id}`, resultText: '', status: 'completed',
+    createdAt: `2026-01-0${seq}T00:00:00.000Z`, updatedAt: `2026-01-0${seq}T00:00:00.000Z`,
+    tools: [], attempts: [], ...extra,
+  })
+  th.tasks = [
+    // existing family with a trimmed parent: root/revision must stay untouched
+    mk('kept', 1, { rootTaskId: 'root-x', revision: 5, resendOf: 'missing-parent' }),
+    // child whose own resendOf points at an existing family: child gets its own rebuilt values from the parent family
+    mk('child', 2, { resendOf: 'kept' }),
+    // existing root with no resendOf keeps revision
+    mk('root2', 3, { rootTaskId: 'root2', revision: 7 }),
+  ]
+  threads.normalizeStore(store)
+  const first = JSON.parse(JSON.stringify(th.tasks))
+  const byId = Object.fromEntries(first.map((t) => [t.id, t]))
+  assert.equal(byId.kept.rootTaskId, 'root-x')
+  assert.equal(byId.kept.revision, 5)
+  assert.equal(byId.kept.resendOf, 'missing-parent')
+  assert.equal(byId.child.rootTaskId, 'root-x')
+  assert.equal(byId.child.revision, 6)
+  assert.equal(byId.root2.rootTaskId, 'root2')
+  assert.equal(byId.root2.revision, 7)
+  threads.normalizeStore(store)
+  assert.deepEqual(JSON.parse(JSON.stringify(th.tasks)), first, 'normalizeStore must be idempotent')
+})
+
 // ------------------------------------------------------------------ S5 + D1 client contract
 test('S5: reviewer tab row is an independent static seam and separate from thread chips', () => {
   assert.match(clientSource, /const REVIEWERS = \[\{ id: 'kimi', labelKey: 'reviewer\.kimi' \}\]/)
@@ -212,7 +370,10 @@ test('D1: ZH and EN dictionaries have identical keys and include the new v0.4.1 
   for (const key of ['label.config.rollback.restored', 'label.tool.omitted', 'reviewer.hint', 'time.resetMinutes', 'btn.approveOnce', 'label.attempt', 'msg.confirmDelete']) {
     assert.ok(zh.includes(key), `missing key in ZH: ${key}`)
   }
+  assert.ok(zh.includes('label.tool.omittedCount'), 'omission marker label must come from locale')
   const body = clientSource.slice(enEnd)
   // No hardcoded color for error hints (Kimi review D1)
   assert.doesNotMatch(body, /\.duk-config-hint\.err[^}]*color:\s*#/)
+  assert.doesNotMatch(body, /\.duk-reviewer-tab[^}]*var\([^)]*#/, 'reviewer row must use theme variables without hex fallbacks')
+  assert.match(clientSource, /isOmittedMarker[\s\S]*?label\.tool\.omittedCount/)
 })

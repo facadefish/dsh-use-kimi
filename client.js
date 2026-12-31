@@ -127,6 +127,7 @@ window.__ModuleLoader__.load({
       'label.tool.output': '输出',
       'label.tool.locations': '位置',
       'label.tool.omitted': '（较旧工具详情已省略）',
+      'label.tool.omittedCount': '已省略 {n} 个较早工具',
       'label.truncated': '（已截断）',
       'label.resendRevision': '重发',
       'label.resendRoot': '原任务',
@@ -254,6 +255,7 @@ window.__ModuleLoader__.load({
       'label.tool.output': 'Output',
       'label.tool.locations': 'Locations',
       'label.tool.omitted': ' (older tool details omitted)',
+      'label.tool.omittedCount': '{n} older tools omitted',
       'label.truncated': ' (truncated)',
       'label.resendRevision': 'Resend',
       'label.resendRoot': 'Root task',
@@ -449,9 +451,9 @@ window.__ModuleLoader__.load({
 .duk-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l1, #3a3a3a); cursor: pointer; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
 .duk-chip.active { border-color: var(--dsw-alias-brand-primary, #5b8cff); background: var(--dsw-alias-bg-layer-2, #262626); }
 .duk-config { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--dsw-alias-border-l1, #333); }
-.duk-reviewers { display: flex; align-items: center; gap: 6px; padding: 4px 10px 0; border-bottom: 1px solid var(--dsw-alias-border-l1, #333); }
-.duk-reviewer-tab { background: none; border: none; border-bottom: 2px solid transparent; color: var(--dsw-alias-label-secondary, #999); cursor: pointer; padding: 4px 8px; font-size: 12px; }
-.duk-reviewer-tab.active { color: var(--dsw-alias-label-primary, #eee); border-bottom-color: var(--dsw-alias-brand-primary, #5b8cff); }
+.duk-reviewers { display: flex; align-items: center; gap: 6px; padding: 4px 10px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.duk-reviewer-tab { background: none; border: none; border-bottom: 2px solid transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; padding: 4px 8px; font-size: 12px; }
+.duk-reviewer-tab.active { color: var(--dsw-alias-label-primary); border-bottom-color: var(--dsw-alias-brand-primary); }
 .duk-select, .duk-input, .duk-textarea { background: var(--dsw-alias-bg-layer-2, #242424); color: var(--dsw-alias-label-primary, #e6e6e6);
   border: 1px solid var(--dsw-alias-border-l1, #3a3a3a); border-radius: 6px; font-size: 11px; padding: 3px 6px; font-family: inherit; }
 .duk-select { max-width: 130px; }
@@ -477,12 +479,12 @@ window.__ModuleLoader__.load({
 .duk-spacer { flex: 1; }
 .duk-tools { display: flex; flex-direction: column; gap: 3px; }
 .duk-tool { display: flex; align-items: center; gap: 6px; font-size: 11px; }
-.duk-tool-status { font-size: 10px; color: var(--dsw-alias-label-secondary, #999); }
+.duk-tool-status { font-size: 10px; color: var(--dsw-alias-label-secondary); }
 .duk-tool-wrap { display: flex; flex-direction: column; gap: 3px; }
 .duk-tool-head { display: flex; align-items: center; gap: 6px; font-size: 11px; }
 .duk-tool-detail { margin: 0; padding: 6px 8px; font-size: 11px; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
-.duk-config-hint { font-size: 11px; color: var(--dsw-alias-label-secondary, #999); padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.04); white-space: pre-wrap; }
-.duk-config-hint.err { color: var(--dsw-alias-state-error-primary, #ff8a80); border-left: 3px solid var(--dsw-alias-state-error-primary, #ff8a80); background: transparent; }
+.duk-config-hint { font-size: 11px; color: var(--dsw-alias-label-secondary); padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.04); white-space: pre-wrap; }
+.duk-config-hint.err { color: var(--dsw-alias-state-error-primary); border-left: 3px solid var(--dsw-alias-state-error-primary); background: transparent; }
 .duk-tool-omit { font-size: 11px; flex: 0 0 auto; }
 .duk-tag { font-size: 10px; padding: 1px 5px; border-radius: 999px; border: 1px solid currentColor; opacity: 0.85; }
 .duk-perm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -598,16 +600,23 @@ window.__ModuleLoader__.load({
       if (locations.length) parts.push(`${tt('label.tool.locations', '位置')}\n${locations.join('\n')}`)
       const detail = parts.join('\n\n')
       const hasDetail = Boolean(detail)
+      // The budget marker is structure-only (no user-visible text stored server-side); its
+      // label is rendered here in the current locale (Kimi review D1/S3).
+      const isOmittedMarker = tool.kind === 'omitted' || tool.omitted === true
+      const markerLabel = isOmittedMarker
+        ? tt('label.tool.omittedCount', '已省略 {n} 个较早工具').replace('{n}', String(Number(tool.omittedCount) || 0))
+        : ''
+      const rowLabel = isOmittedMarker ? markerLabel : (tool.title || tool.kind || 'tool')
       // When the budget evicted this tool's payload there is no detail to expand, but the
       // row must still say why it looks empty (Kimi review S3).
-      const omitHint = !hasDetail && (tool.omittedDetail || tool.omitted)
+      const omitHint = !isOmittedMarker && !hasDetail && tool.omittedDetail
         ? tt('label.tool.omitted', '（较旧工具详情已省略）')
-        : (!hasDetail && tool.truncated ? tt('label.truncated', '（已截断）') : '')
+        : (!isOmittedMarker && !hasDetail && tool.truncated ? tt('label.truncated', '（已截断）') : '')
       const status = tool.status || ''
       return h('div', { className: 'duk-tool-wrap' },
         h('div', { className: 'duk-tool-head' },
           h(Dot, { status: status === 'completed' ? 'completed' : status === 'failed' ? 'failed' : status === 'in_progress' ? 'running' : 'queued' }),
-          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, tool.title || tool.kind || 'tool'),
+          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, rowLabel),
           omitHint ? h('span', { className: 'duk-muted duk-tool-omit' }, omitHint) : null,
           status ? h('span', { className: 'duk-tool-status' }, status) : null,
           hasDetail ? h('button', { className: 'duk-linkbtn', onClick: () => setOpen((v) => !v) }, open ? tt('btn.collapse', '收起') : tt('btn.detail', '详情')) : null,
