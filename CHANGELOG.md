@@ -2,9 +2,16 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## 未发布
+## 0.2.4 — 2026-12-31
+
+DSH 0.4 兼容性版本。
 
 ### 兼容与修复
+
+- **声明宿主范围**：`engines.dsh` 改为 `>=0.2.2-rc.5 <0.5.0-0`，DSH 0.4.0-rc.2 启动预检放行，同时保留 0.2.2 起全部已审计版本。
+- 按 DSH 0.4.0-rc.2 源码逐项复核 Host、Client、bundle、locale 与六个工具 API；0.4 变更的 `input-trigger`、`client-commands`、`cordis-std-timer` 均不涉及本插件；兼容性结论见 `docs/COMPATIBILITY.md`。
+- 在真实 DSH 0.4.0-rc.2（Web，隔离 profile）上复核：无激活告警、六个 `kimi_*` 工具注册、`/kimi/api/state` 认证后返回正常、客户端模块进入启动图且脚本可下载通过 `node --check`。
+- 新增 `test/manifest.test.js`：校验 `package.json` 的 `engines.dsh` 与 0.4 兼容线、`version` 与 CHANGELOG 对齐，并按 DSH 兼容性检查的 `includePrerelease` 语义验证区间包含 0.4.0-rc.2。
 
 - 按 DSH 0.3.0-rc.4 源码逐项复核 Host、Client、bundle、locale 与工具 API；补充 `dsh.manifestVersion`、根图标和 patch 导出，兼容性结论见 `docs/COMPATIBILITY.md`。
 - 修复显式 `defaultCwd` 被 DSH 当前工作目录覆盖的问题；现在仅在该设置为空时回退到 DSH 目录。
