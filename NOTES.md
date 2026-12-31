@@ -1,6 +1,6 @@
 # NOTES
 
-状态：`0.5.0` 已实现、待最终复审确认与推送——v0.4.1 已收口（多轮复审 PASS，提交链至 `acc5f7b`）；v0.5.0 完成 B1「诊断与自检」（`GET /kimi/api/selfcheck` 7 项只读检查 + 面板卡片）与 B2「KAP 可选续接」（默认关闭，显式开启后只读列出本机 `kimi web` 会话并导入为协同线程；必须 `session/load` 成功回放，失败回滚，绝不 `session/new` 新建替代），并完成安装器与同会话并行线程。`npm test` 87/87 通过；本地提交链 `e6f49e4` → `b18aeb1` → `d5e3b0c` → 最新提交（最终复审修复：facts 递归脱敏、完整回放载荷字节上限、旧持久化回放读取出口复裁、进程树回收、Windows 安装器执行、文档口径）。v0.4.0/v0.4.1 已推送（`44af76f`、`acc5f7b`），尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
+状态：`0.5.0` 已完成并通过 Kimi 最终复审（PASS，静态复核提交 `ecaa950`）——v0.4.1 已收口（多轮复审 PASS，提交链至 `acc5f7b`）；v0.5.0 完成 B1「诊断与自检」（`GET /kimi/api/selfcheck` 7 项只读检查 + 面板卡片）与 B2「KAP 可选续接」（默认关闭，显式开启后只读列出本机 `kimi web` 会话并导入为协同线程；必须 `session/load` 成功回放，失败回滚，绝不 `session/new` 新建替代），并完成安装器与同会话并行线程。`npm test` 87/87 通过；提交链 `e6f49e4` → `b18aeb1` → `d5e3b0c` → `ecaa950`（最终复审修复：facts 递归脱敏、完整回放载荷字节上限、旧持久化回放读取出口复裁、进程树回收、Windows 安装器执行、文档口径）。v0.4.0/v0.4.1 已推送（`44af76f`、`acc5f7b`）；v0.5.0 尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
 目标：把本机 Kimi Code 作为副服务和评审模型接入 DSH（ACP `kimi acp` 子进程），右侧「Kimi 协同」清单展示交给 Kimi 什么、进度与返回结果，侧栏审批/追问/编辑重发/看额度；不接 DSH 主模型、不浏览全部 Kimi Code 会话。
 下次：1) 交 Kimi 最终复审本轮修复并取得 PASS；2) 复审 PASS 后提交并推送；3) 打标签 / GitHub Release 并更新 web profile 依赖；4) 账号并发限制恢复后补真实 `kimi acp` 端到端复验（隔离 `DSH_HOME`）。
 技能：无
