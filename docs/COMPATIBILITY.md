@@ -3,8 +3,9 @@
 ## v0.4.1（2027-01-01）
 
 - **声明范围不变**：`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`，`engines.node = ">=20"`；未新增 DSH API 依赖，仍只用 v0.4.0 已核对的 `ctx.tools.register` / `webServer` / `sessions` 与右侧栏 slot API。
-- **本仓验证**（零外部额度）：`npm test` 45/45 通过——新增 `kimi_followup` 同线程追问与跨会话隔离、忙碌排队信息、重发 `rootTaskId`/`revision`、线程配置在线切换 + 未知模型拒绝 + 部分失败回滚、忙碌时只保存期望值并在下个任务生效、工具轨迹乱序合并/截断/预算，以及两轮复审回归：模型侧渲染与 `execute()` 暴露队列/忙碌/超时并以当前状态为准、终态工具不被迟到 pending 降级、驱逐 tombstone 防复活、未知内容类型与超大单项内容的预算硬上限、聚合省略计数单调、`tools` 全量广播、旧 `resendOf` 链归并为同一 `rootTaskId` 家族且已有家族幂等保留、评审者行独立静态 seam、中英词典 key 一致与错误提示/评审者行使用主题变量、省略标记文案走 locale，以及 manifest 版本/六工具/客户端契约（详情、复制、截断、实际生效与待生效、回滚提示）断言。
+- **本仓验证**（零外部额度）：`npm test` 50/50 通过——新增 `kimi_followup` 同线程追问与跨会话隔离、忙碌排队信息、重发 `rootTaskId`/`revision`、线程配置在线切换 + 未知模型拒绝 + 部分失败回滚、忙碌时只保存期望值并在下个任务生效、工具轨迹乱序合并/截断/预算，以及三轮复审回归：模型侧渲染与 `execute()` 暴露队列/忙碌/超时并以当前状态为准、终态工具不被迟到 pending 降级、驱逐 tombstone 仅对终态工具生效且非终态驱逐后可接收完成更新、`seenByOtherTask`/`belongsToBackground` 检查 `evictedTools`、已持久化工具加载时重新限额单项 `content`、未知内容类型与超大单项内容的预算硬上限、聚合省略计数单调、`tools` 全量广播、旧 `resendOf` 链归并为同一 `rootTaskId` 家族且已有家族幂等保留、评审者行独立静态 seam、中英词典 key 一致与错误提示/评审者行使用主题变量、省略标记文案走 locale、开始页 guide 入口，以及 manifest 版本/六工具/客户端契约（详情、复制、截断、实际生效与待生效、回滚提示）断言。
 - **与 v0.4.0 的环境兼容性结论一致**；`kimi acp` 的 `session/set_config_option` 回读语义、会话隔离等未变化。DSH 0.4 MCP 导入（`~/.kimi-code/mcp.json`）与插件仍无功能耦合。
+- **真实 DSH 0.4.0-rc.2 Web 隔离验收**（2027-01-01 01:10–01:30，独立 `DSH_HOME`/`DSH_USE_KIMI_HOME` + 3099 端口）：用 `tests/fake-kimi.mjs` 作为 ACP 后端在真实浏览器逐项验证 v0.4.1 面板——「开始」页 guide 卡片打开面板、额度条、线程/任务卡、底部追问、模型下拉在线生效回读、工具详情展开/复制、真实 `session/request_permission` 审批卡拒绝、编辑重发（新任务 `重发 v2`，原任务不动）。同一窗口真实 `kimi acp` 的 prompt 被账号级并发限制拒绝（`provider.auth_error: Concurrency limit triggered`，`kimi -p` 同报），待账号恢复后复验真实 Kimi 任务。
 
 ## v0.4.0（2026-12-31）
 
@@ -26,7 +27,7 @@
   - `dsh.client.inject` 保留 `@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-sidebar-right`；`dsh.client.platform = 'web'`。
   - 无任何 `@deepseek-ai/*` 运行时依赖；`client.js` 由 `window.__ModuleLoader__` 注入 `react` 与服务。
 - **本仓验证**（零外部额度）：
-  - `npm test` 28/28 通过：假 `kimi acp`（`tests/fake-kimi.mjs`）驱动真实 `lib/manager.js` + `lib/acp.js`，覆盖 handoff、审批挂起/批准/拒绝/取消、模型侧审批字段剥离、模型传 `mode` 拒绝、模式回读失败、恢复与回退、回放/后台/迟到更新隔离（含后台消息在下一任务启动后继续分片仍归后台）、空闲回收、SSE 会话隔离与面板 token、无 Origin/无 token 审批被拒、初始化失败子进程清理、线程选择/重命名/删除/活动任务保护、`usagePollSeconds: 0` 启动不自动查询、客户端源码契约（过期响应丢弃、每次 SSE 连接前清空旧 token）、`stop()` 先 cancel/close 再结束子进程、`manifest 校验`、`index.js` 冒烟（路由 + 5 工具 + 跨源 403 + 设置更新）。（v0.4.1 起为 6 工具、45 项。）
+  - `npm test` 28/28 通过：假 `kimi acp`（`tests/fake-kimi.mjs`）驱动真实 `lib/manager.js` + `lib/acp.js`，覆盖 handoff、审批挂起/批准/拒绝/取消、模型侧审批字段剥离、模型传 `mode` 拒绝、模式回读失败、恢复与回退、回放/后台/迟到更新隔离（含后台消息在下一任务启动后继续分片仍归后台）、空闲回收、SSE 会话隔离与面板 token、无 Origin/无 token 审批被拒、初始化失败子进程清理、线程选择/重命名/删除/活动任务保护、`usagePollSeconds: 0` 启动不自动查询、客户端源码契约（过期响应丢弃、每次 SSE 连接前清空旧 token）、`stop()` 先 cancel/close 再结束子进程、`manifest 校验`、`index.js` 冒烟（路由 + 5 工具 + 跨源 403 + 设置更新）。（v0.4.1 起为 6 工具、50 项。）
   - 真实 `kimi acp`（2.x）手测记录：`initialize`/`session/new`/`session/set_mode`/`session/set_config_option`/`session/prompt` 通；`default` 模式写文件触发 `session/request_permission`（options `approve_once`/`approve_always`/`reject`，`toolCall` 含 title/kind/content/rawInput/locations），`allow_once` 后写入成功；Bash `echo` 在 `default` 下直接执行；`session/list` 会列出其它客户端创建的会话（插件不展示）。
 - **真实 DSH 0.4.0-rc.2 Web 验证**（2026-12-31 18:57–19:06，隔离 `DSH_HOME`/`DSH_USE_KIMI_HOME` 与 3099 端口）：右侧栏 tab 打开、任务提交与自动展开、额度条、`default` 模式真实 `session/request_permission` 审批卡出现/拒绝、拒绝后继续同线程追问、面板 token 持久化等均已实际走通（详见仓库 `NOTES.md`）。v0.4.1 的 UI 改动未重新在真实浏览器中逐项点验（仅有源码契约测试）。
 
@@ -35,4 +36,4 @@
 1. `session/new` 继承的当前模式在实机是 `auto`；插件已强制 `set_mode('default')` 并回读校验，若 Kimi 未来移除手动模式选项会 fail closed（任务失败并提示）。
 2. DSH 0.4 若在后续 rc 调整 sidebar-right slot 名称或 `sidebarRightTabs.register` 签名，`client.js` 需要同步更新。
 3. `kimi acp` 属于 Kimi Code 客户端能力；不同 Kimi Code 版本对 `session/resume`、`set_config_option`、权限 options 的字段可能有差异，出现问题请保留 `~/.kimi-code/logs` 与本次任务记录。
-4. 本机 2026-12-31 曾短时出现账号级 `auth_error: Concurrency limit triggered`（`kimi acp` prompt 与 `kimi -p` 同报，KAP 网页仍可用），约 20 分钟后恢复；触发原因未确认，可能多客户端并发导致。
+4. 本机 2026-12-31 与 2027-01-01 凌晨两度出现账号级 `auth_error: Concurrency limit triggered`（`kimi acp` prompt 与 `kimi -p` 同报，KAP 网页仍可用），首次约 20 分钟后恢复；触发原因未确认，可能多客户端并发导致。插件侧会如实把该错误显示为任务失败并保留 `重试`，不会静默吞掉或误报成功。

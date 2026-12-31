@@ -31,6 +31,8 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------- dictionaries
     const ZH = {
       'tab.title': 'Kimi 协同',
+      'guide.title': 'Kimi 协同',
+      'guide.description': '让 Kimi 评审方案、验收成果',
       'panel.subtitle': 'Kimi Code 作为副服务：交任务、看进度、审结果',
       'conn.live': '实时',
       'conn.reconnecting': '重连中',
@@ -159,6 +161,8 @@ window.__ModuleLoader__.load({
     }
     const EN = {
       'tab.title': 'Kimi',
+      'guide.title': 'Kimi',
+      'guide.description': 'Ask Kimi to review plans and verify results',
       'panel.subtitle': 'Kimi Code as side service: hand off, watch, review',
       'conn.live': 'Live',
       'conn.reconnecting': 'Reconnecting',
@@ -483,7 +487,7 @@ window.__ModuleLoader__.load({
 .duk-tool-wrap { display: flex; flex-direction: column; gap: 3px; }
 .duk-tool-head { display: flex; align-items: center; gap: 6px; font-size: 11px; }
 .duk-tool-detail { margin: 0; padding: 6px 8px; font-size: 11px; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
-.duk-config-hint { font-size: 11px; color: var(--dsw-alias-label-secondary); padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.04); white-space: pre-wrap; }
+.duk-config-hint { font-size: 11px; color: var(--dsw-alias-label-secondary); padding: 4px 8px; border-radius: 6px; background: transparent; border: 1px solid var(--dsw-alias-border-l1); white-space: pre-wrap; }
 .duk-config-hint.err { color: var(--dsw-alias-state-error-primary); border-left: 3px solid var(--dsw-alias-state-error-primary); background: transparent; }
 .duk-tool-omit { font-size: 11px; flex: 0 0 auto; }
 .duk-tag { font-size: 10px; padding: 1px 5px; border-radius: 999px; border: 1px solid currentColor; opacity: 0.85; }
@@ -1383,6 +1387,14 @@ window.__ModuleLoader__.load({
           kind: TAB_KIND,
           priority: 'extension',
           title: () => t('tab.title'),
+          // Listed on the right sidebar guide ("开始") page so the panel can be opened
+          // without waiting for a Kimi task to auto-open it.
+          guide: [{
+            id: 'open',
+            order: 45,
+            title: () => t('guide.title'),
+            description: () => t('guide.description'),
+          }],
         }), 'dsh-use-kimi: right sidebar tab type')
 
         ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({

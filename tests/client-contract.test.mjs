@@ -39,3 +39,19 @@ test('every new SSE connection (including the reconnect timer) clears the previo
   const onerrorBody = connectBody.slice(onerrorAt, onerrorAt + 400)
   assert.ok(onerrorBody.includes("panelToken = ''"), 'es.onerror must clear the old panel token')
 })
+
+test('the Kimi panel is discoverable from the right-sidebar guide', () => {
+  // Without a guide entry the tab only appears after a task auto-opens it; users could
+  // not open the panel themselves. The registration must offer a guide capsule with
+  // localized title and description.
+  const regStart = source.indexOf('sidebarRightTabs.register({')
+  assert.ok(regStart > 0)
+  const regBody = source.slice(regStart, regStart + 900)
+  assert.ok(regBody.includes('guide: [{'), 'guide entry missing from tab registration')
+  assert.ok(regBody.includes("id: 'open'"), 'guide entry id missing')
+  assert.ok(regBody.includes("title: () => t('guide.title')"))
+  assert.ok(regBody.includes("description: () => t('guide.description')"))
+  for (const key of ["'guide.title':", "'guide.description':"]) {
+    assert.equal(source.split(key).length - 1, 2, `${key} must exist in both zh and en dictionaries`)
+  }
+})

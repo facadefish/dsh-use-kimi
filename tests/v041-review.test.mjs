@@ -377,3 +377,86 @@ test('D1: ZH and EN dictionaries have identical keys and include the new v0.4.1 
   assert.doesNotMatch(body, /\.duk-reviewer-tab[^}]*var\([^)]*#/, 'reviewer row must use theme variables without hex fallbacks')
   assert.match(clientSource, /isOmittedMarker[\s\S]*?label\.tool\.omittedCount/)
 })
+
+// ------------------------------------------------------------------ round-3 review fixes
+test('S2 round 3: a non-terminal evicted tool is not tombstoned and still accepts its completion', () => {
+  const store = threads.createEmptyStore('sess-s2-nonterminal')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  threads.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call', toolCallId: 'still-running', title: 'Long', kind: 'execute', status: 'in_progress',
+    rawInput: { data: 'z'.repeat(5000) },
+    content: [{ type: 'content', content: { type: 'text', text: 'w'.repeat(6000) } }],
+  })
+  for (let i = 0; i < 60; i += 1) {
+    threads.applySessionUpdate(task, {
+      sessionUpdate: 'tool_call', toolCallId: `done${i}`, title: `Done${i}`, kind: 'execute', status: 'completed',
+      rawInput: { data: 'z'.repeat(5000) },
+      content: [{ type: 'content', content: { type: 'text', text: 'w'.repeat(6000) } }],
+    })
+  }
+  assert.ok(!task.tools.some((t) => t.toolCallId === 'still-running'), 'in-progress tool must have been evicted')
+  assert.ok(!task.evictedTools.some((e) => e.toolCallId === 'still-running'), 'non-terminal eviction must not leave a tombstone')
+  threads.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call_update', toolCallId: 'still-running', status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: 'finished later' } }],
+  })
+  const recreated = task.tools.find((t) => t.toolCallId === 'still-running')
+  assert.ok(recreated, 'late completion of a non-terminal evicted tool must be accepted')
+  assert.equal(recreated.status, 'completed')
+  assert.ok(!/较旧工具详情已省略/.test(recreated.contentText || ''))
+})
+
+test('S2 round 3: normalizeStore drops non-terminal tombstones and keeps terminal ones', () => {
+  const store = threads.createEmptyStore('sess-s2-normalize')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  task.evictedTools = [
+    { toolCallId: 'ok', status: 'completed' },
+    { toolCallId: 'bad', status: 'in_progress' },
+    { toolCallId: 'unknown', status: 'pending' },
+    { status: 'completed' },
+  ]
+  threads.normalizeStore(store)
+  assert.deepEqual(task.evictedTools.map((e) => e.toolCallId), ['ok'])
+})
+
+test('S2 round 3: seenByOtherTask and belongsToBackground also consult evictedTools', async () => {
+  const settings = { ...DEFAULT_SETTINGS, kimiBin: path.join(here, 'fake-kimi.cmd'), idleMinutes: 0, usagePollSeconds: 0, defaultCwd: work }
+  const mgr = new KimiManager({ settings, getSessionCwd: () => work })
+  mgr.usage.stop()
+  const thread = {
+    tasks: [
+      { id: 't1', tools: [], evictedTools: [{ toolCallId: 'old1', status: 'completed' }] },
+      { id: 't2', tools: [], evictedTools: [] },
+    ],
+    background: { tools: [], evictedTools: [{ toolCallId: 'bg1', status: 'completed' }] },
+  }
+  assert.equal(mgr.seenByOtherTask(thread, { sessionUpdate: 'tool_call', toolCallId: 'old1' }, thread.tasks[1]), true)
+  // Background ownership is a separate branch checked before seenByOtherTask in the update flow.
+  assert.equal(mgr.seenByOtherTask(thread, { sessionUpdate: 'tool_call', toolCallId: 'bg1' }, thread.tasks[1]), false)
+  assert.equal(mgr.seenByOtherTask(thread, { sessionUpdate: 'tool_call', toolCallId: 'nobody' }, thread.tasks[1]), false)
+  assert.equal(mgr.belongsToBackground(thread, { sessionUpdate: 'tool_call', toolCallId: 'bg1' }), true)
+  assert.equal(mgr.belongsToBackground(thread, { sessionUpdate: 'tool_call', toolCallId: 'old1' }), false)
+  await mgr.stop()
+})
+
+test('S3 round 3: normalizeStore re-caps oversized content on already-persisted v0.4.1 tools', () => {
+  const store = threads.createEmptyStore('sess-s3-legacy-cap')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  task.tools = [{
+    toolCallId: 'legacy1', title: 'Old', kind: 'fetch', status: 'completed',
+    rawInputText: 'x', rawInputTruncated: false,
+    content: [{ type: 'mystery', huge: 'q'.repeat(threads.MAX_TOOL_CONTENT_JSON + 5000), nested: { blob: 'w'.repeat(5000) } }],
+    contentText: '', truncated: false, omittedDetail: false,
+  }]
+  threads.normalizeStore(store)
+  const tool = task.tools[0]
+  assert.ok(JSON.stringify(tool.content).length <= threads.MAX_TOOL_CONTENT_JSON,
+    `legacy content JSON ${JSON.stringify(tool.content).length} exceeds cap`)
+  assert.equal(tool.truncated, true)
+  assert.equal(tool.content[0].type, 'mystery')
+  assert.equal(tool.content[0].huge, undefined, 'oversized legacy content must not survive')
+  assert.equal(tool.content[0].nested, undefined)
+})

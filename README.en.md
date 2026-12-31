@@ -88,11 +88,11 @@ dsh plugin --profile web add .
 
 Plugins → Discover → Install, or Plugins → local folder / tarball.
 
-Reload the DSH Web page. A **Kimi Collaboration** entry appears at the top of the right sidebar; settings (binary path, default model, thinking, mode, cwd, idle minutes, usage poll seconds) are at the bottom of the panel.
+Reload the DSH Web page. A **Kimi Collaboration** tab appears at the top of the right sidebar; it can also be opened from the **Kimi Collaboration** card on the right sidebar's Start page. Settings (binary path, default model, thinking, mode, cwd, idle minutes, usage poll seconds) are at the bottom of the panel.
 
 ### First use
 
-1. Open **Kimi Collaboration** in the right sidebar, or ask DSH in chat to have Kimi review something (the agent calls `kimi_handoff`).
+1. Open **Kimi Collaboration** from the right sidebar tab or the Start page card, or ask DSH in chat to have Kimi review something (the agent calls `kimi_handoff`).
 2. Check the connection dot is green. If the usage strip says unavailable, no local `kimi web` is running; reviews still work over ACP.
 3. The task card shows what was sent, live progress and the final result; an approval card appears when Kimi needs permission.
 4. Type in the footer to follow up; “Resend” submits a new attempt without rewriting history.

@@ -1,19 +1,21 @@
 # NOTES
 
-状态：`0.4.1`（v0.5 方案的 v0.4.1 阶段）代码、两轮复审修复与零额度测试已完成（`npm test` 45/45），文档已同步；v0.4.0 已提交并推送（`44af76f`），Kimi 对 `611b21a`/`95eca9d` 复审与最终验收为 **PASS**，并在隔离 `DSH_HOME` 下完成真实 DSH 0.4.0-rc.2 Web 验证（2026-12-31 19:00–19:06）。v0.4.1 两轮 Kimi 评审修复已提交本地 `a42e943`，待交 Kimi 复审；尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
+状态：`0.4.1`（v0.5 方案的 v0.4.1 阶段）代码、三轮复审修复、零额度测试（`npm test` 50/50）与真实 DSH Web 浏览器验收已完成，文档已同步；v0.4.0 已提交并推送（`44af76f`），Kimi 对 `611b21a`/`95eca9d` 复审与最终验收为 **PASS**，并在隔离 `DSH_HOME` 下完成真实 DSH 0.4.0-rc.2 Web 验证（2026-12-31 19:00–19:06）。v0.4.1 前两轮 Kimi 评审修复提交本地 `a42e943`，第三轮（2027-01-01 01:3x）指出的 4 处边界问题已修复并将与开始页入口改动一起提交，待交 Kimi 复审；尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
 目标：把本机 Kimi Code 作为副服务和评审模型接入 DSH（ACP `kimi acp` 子进程），右侧「Kimi 协同」清单展示交给 Kimi 什么、进度与返回结果，侧栏审批/追问/编辑重发/看额度；不接 DSH 主模型、不浏览全部 Kimi Code 会话。
 下次：1) 把 `a42e943` 交 Kimi 复审（全量方案评审会话 `session_8a5c647c-5b81-4c02-af23-e9eb9c9170b8`）→ 通过后在隔离 `DSH_HOME` 下做真实浏览器验收；2) 通过后打标签 / GitHub Release v0.4.1 tarball 并更新 web profile 依赖；3) 进入 v0.5.0 阶段（跨会话端到端协同、诊断/自检等，见 `DshUseKimi\方案-v0.5.md`）。
 技能：无
 最后决定：ACP（`kimi acp` 子进程）为主通道，KAP 仅可选的只读额度来源且不自动拉起 `kimi web`；不暴露审批工具（审批只走同源面板路由 `POST /kimi/api/permissions/:id/resolve`）；主 Agent 工具 6 个：`kimi_handoff`/`kimi_followup`/`kimi_status`/`kimi_wait`/`kimi_cancel`/`kimi_usage`；默认模式显式 `session/set_mode('default')` 并回读，不一致 fail closed，`auto`/`yolo` 仅用户明确切换；线程配置在线切换需逐项回读、部分失败回滚，忙碌/离线仅存期望值下次生效；线程/任务存 `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`，设置存 `~/.dsh/dsh-use-kimi/settings.json`（`DSH_USE_KIMI_HOME` 可覆盖，旧 KAP 键忽略）；`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`（右侧栏 tab 为 0.4 API，不做旧版降级）；自实现 ACP 客户端保持零第三方依赖，客户端无 JSX 无构建；移除 v0.2.x KAP 会话浏览/WS/自动拉起/KAP 工具，不做 DSH MCP 转发给 Kimi。
 更新日期：2027-01-01
 
-## 当前状态（0.4.1，已提交本地 a42e943）
+## 当前状态（0.4.1，第三轮复审修复后）
 
 - v0.4.1 改动（相对 `44af76f`，提交 `39bbf35` → `a01b7f5` → `a42e943`）：`lib/threads.js`（工具轨迹详情/乱序合并/终态粘住/截断预算硬上限、超大单项内容兜底、驱逐 tombstone、`omittedCount` 跨轮累加、`rootTaskId`/`revision`/`resendOf` 家族仅对缺失字段的旧链重建、输入更新保留原 rawInput）、`lib/manager.js`（`kimi_followup` 同线程追加与排队、`queueInfoForTask` 按当前状态计算队列、`updateThreadConfig` 在线事务/回读/回滚/忙碌只存期望值、`taskView` 增补字段、`resendTask` revision、预算清理广播 `tools` 全量列表）、`lib/routes.js`（`fail()` 透传 `err.details`）、`lib/tools.js`（六工具，`kimi_handoff` 去 `kind`，`kimi_followup` 新工具，`kimi_status` 更完整、模型侧渲染与 `execute()` 按当前状态暴露队列/忙碌/超时且不泄露审批字段）、`client.js`（工具详情展开+复制+省略/截断提示、`tools` 事件刷新、配置实际/待生效/回滚提示、重发/尝试标签、评审者行独立静态 seam、时间/压力/按钮/错误提示全走 locale 词典、省略计数标记按 locale 渲染、评审者行与错误提示用主题变量无 hex 回退）、`tests/*`（两轮复审后共 45 项）、`package.json`（0.4.1）、README/README.en/docs/CHANGELOG/COMPATIBILITY/GUIDE 同步。
-- 验证：`npm test` 45/45（2027-01-01 01:13）；`node --check` 通过。v0.4.1 UI 改动仅源码契约测试，未在真实浏览器逐项点验。
+- 验证：`npm test` 45/45（2027-01-01 01:13）→ 第三轮修复后 `npm test` 50/50（2027-01-01 01:32）；`node --check` 通过。
 - Kimi 评审（首轮 2027-01-01 00:3x FAIL）：S1 模型侧渲染缺队列/忙碌/超时、S2 迟到 `tool_call(pending)` 降级终态、S3 预算可被未知 `content` 类型绕过且清理未广播、S4 旧 `resendOf` 链家族各算各的、S5 评审者标签硬塞配置区、D1 客户端残留硬编码中文与错误色、D2 文档五处不一致。首轮修复提交 `a01b7f5`。
 - Kimi 第二轮评审（2027-01-01 00:5x FAIL）：S1 用旧 `busy` 导致等待后仍显示排队、handoff/wait 无队列元数据；S2 驱逐后迟到 tool_call 可复活；S3 超大单项 content 可绕过上限、聚合省略计数重置、中文写入持久化；S4 无条件重建已有合法家族；D1 评审者行/错误提示 hex 回退与中文 copy；D2 CHANGELOG/CONTRIBUTING/NOTES 过时。已全部修复并补 5 项回归（共 45 项），提交 `a42e943`；文档已按 D2 逐条核对。
-- 下一步：`a42e943` 交 Kimi 复审 → 通过后发布/更新 profile → 进入 v0.5.0（跨会话端到端协同、诊断/自检、安装/升级引导，按 `方案-v0.5.md`）。
+- Kimi 第三轮复审（turn #6 因账号并发限制中断）：指出 4 处边界问题——(1) `seenByOtherTask`/`belongsToBackground` 未检查 `evictedTools`，旧任务只剩 tombstone 时迟到 pending 会进入下一任务；(2) 非终态工具也被写 tombstone 会吞掉正常完成更新（`normalizeStore` 亦未过滤非终态条目）；(3) 已持久化的 v0.4.1 工具加载时未重新限制单项 `content` 上限；(4) `.duk-config-hint` 背景仍用 `rgba` 硬编码。已全部修复：仅终态驱逐留 tombstone、归属检查含 `evictedTools`、`capContent` 抽公共并在 `migrateLegacyTool` 重限额、提示框改主题变量边框；补 4 项回归（共 50 项）。
+- S6 真实 DSH 0.4.0-rc.2 Web 隔离验收（2027-01-01 01:10–01:30，独立 `DSH_HOME`/`DSH_USE_KIMI_HOME` + 3099 端口）：发现并修复「开始」页缺少 Kimi 协同入口（加 `guide` 卡片，中英双语）；用 `tests/fake-kimi.mjs` 作为 ACP 后端在真实浏览器逐项验证开始页卡片打开、额度条、线程/任务卡、底部追问、模型下拉在线生效、工具详情展开/复制、审批卡拒绝、编辑重发（`重发 v2`）全部通过。同期真实 `kimi acp` prompt 仍被账号级并发限制拒绝（`provider.auth_error: Concurrency limit triggered`，`kimi -p` 同报），已如实写入 COMPATIBILITY 风险 4，待恢复后复验真实任务。
+- 下一步：提交本轮修复与文档 → 交 Kimi 复审（全量方案评审会话 `session_8a5c647c-5b81-4c02-af23-e9eb9c9170b8`）→ 通过后发布/更新 profile → 进入 v0.5.0（跨会话端到端协同、诊断/自检、安装/升级引导，按 `方案-v0.5.md`）。
 
 ## 当前状态（0.4.0）
 
