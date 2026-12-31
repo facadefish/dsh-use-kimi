@@ -22,10 +22,11 @@
 - 面板追问在有活动线程时以 `kind:'followup'` 提交（无线程时 `handoff`），与 `kimi_followup` 同样走 `submitTask` 在线程内按到达顺序排队。
 - 客户端剩余硬编码中文全部改走 locale 词典（`ZH`/`EN` key 完全一致），时间/压力/审批按钮/工具提示/错误提示均支持中英切换；配置错误提示改用主题错误色变量。
 - 第三轮复审边界修复：只对终态工具留驱逐 tombstone（非终态工具被驱逐后仍能接收迟到的完成更新），`seenByOtherTask`/`belongsToBackground` 同时检查 `evictedTools`（旧任务只剩 tombstone 时迟到事件不会进入下一任务）；已持久化的 v0.4.1 工具在加载规范化时重新执行单项 `content` 上限；配置提示框背景改用主题变量（移除 `rgba` 硬编码）。
+- 第四轮复审边界修复：无活动任务的后台更新同样忽略任意已完成任务 tombstone 里的工具 id（迟到 `pending` 不会在后台区复活旧工具）；加载旧 v0.4.1 存储时清理已持久化的中文省略文案（工具 `contentText` 后缀与省略标记 `title`），并从旧标题回填结构化 `omittedCount`，规范化保持幂等。
 
 ### 验证状态
 
-- `npm test` 50/50 通过（含三轮复审回归共 17 项：工具模型侧渲染与 `execute()` 暴露队列/忙碌/超时且以当前状态为准、驱逐 tombstone 仅限终态且跨任务归属检查、非终态驱逐后可接收完成、旧数据 `content` 重新限额、聚合省略计数单调、旧 `resendOf` 链合并及已有家族幂等保留、评审者行独立静态 seam 且配置区无评审者、中英词典对齐与主题色变量、省略标记文案走 locale、开始页入口）；`docs/COMPATIBILITY.md` 已补 v0.4.1 段。
+- `npm test` 52/52 通过（含四轮复审回归共 19 项：工具模型侧渲染与 `execute()` 暴露队列/忙碌/超时且以当前状态为准、驱逐 tombstone 仅限终态且跨任务归属检查、无活动任务的后台更新忽略旧任务 tombstone、非终态驱逐后可接收完成、旧数据 `content` 重新限额、旧存储中文省略文案清理与 `omittedCount` 回填、聚合省略计数单调、旧 `resendOf` 链合并及已有家族幂等保留、评审者行独立静态 seam 且配置区无评审者、中英词典对齐与主题色变量、省略标记文案走 locale、开始页入口）；`docs/COMPATIBILITY.md` 已补 v0.4.1 段。
 - 真实 DSH 0.4.0-rc.2 Web 隔离验收（2027-01-01 01:10–01:30，独立 `DSH_HOME`/`DSH_USE_KIMI_HOME` + 3099 端口，`tests/fake-kimi.mjs` 作为 ACP 后端）：右侧栏「开始」页卡片打开面板、额度条、线程与任务卡、底部追问、模型下拉在线生效、工具详情展开/复制、审批卡拒绝、编辑重发（新任务 `重发 v2`）逐项通过。真实 `kimi acp` 在本机验收窗口被账号级并发限制拒绝（`provider.auth_error: Concurrency limit triggered`，与插件无关，见 `docs/COMPATIBILITY.md` 风险 4），待额度恢复后复验。
 
 ## 0.4.0 — 2026-12-31

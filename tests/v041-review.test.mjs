@@ -460,3 +460,60 @@ test('S3 round 3: normalizeStore re-caps oversized content on already-persisted 
   assert.equal(tool.content[0].huge, undefined, 'oversized legacy content must not survive')
   assert.equal(tool.content[0].nested, undefined)
 })
+
+test('S2 round 4: background updates ignore tool ids tombstoned on any finished task', async () => {
+  const settings = { ...DEFAULT_SETTINGS, kimiBin: path.join(here, 'fake-kimi.cmd'), idleMinutes: 0, usagePollSeconds: 0, defaultCwd: work }
+  const mgr = new KimiManager({ settings, getSessionCwd: () => work })
+  mgr.usage.stop()
+  const store = threads.createEmptyStore('sess-bg-tombstone')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  task.status = 'completed'
+  task.evictedTools = [{ toolCallId: 'old-tool', status: 'completed' }]
+  const sr = { dshSessionId: 'sess-bg-tombstone', store }
+  mgr.applyBackgroundUpdate(sr, th, { sessionUpdate: 'tool_call', toolCallId: 'old-tool', title: 'Late', status: 'pending' })
+  mgr.applyBackgroundUpdate(sr, th, { sessionUpdate: 'tool_call_update', toolCallId: 'old-tool', status: 'completed' })
+  const bgTools = th.background && Array.isArray(th.background.tools) ? th.background.tools : []
+  assert.equal(bgTools.some((t) => t && t.toolCallId === 'old-tool'), false, 'tombstoned tool must not resurrect on background')
+  await mgr.stop()
+})
+
+test('S3 round 4: normalizeStore strips legacy Chinese omission copy and back-fills marker counts', () => {
+  const store = threads.createEmptyStore('sess-s3-legacy-copy')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const t1 = threads.createTask(th, { prompt: 'p', title: 'p' })
+  t1.status = 'completed'
+  t1.tools = [
+    {
+      toolCallId: 'old-stripped', title: 'Read', kind: 'fetch', status: 'completed',
+      rawInputText: '', rawInputTruncated: false, content: undefined,
+      contentText: 'preview line\n…（较旧工具详情已省略）', truncated: true, omittedDetail: true,
+    },
+    {
+      toolCallId: 'omitted', title: '…（已省略 12 个较早工具）', kind: 'omitted', status: 'completed',
+      truncated: true, omitted: true, omittedDetail: true, rawInputText: '', contentText: '', content: [],
+    },
+  ]
+  const t2 = threads.createTask(th, { prompt: 'p2', title: 'p2' })
+  t2.status = 'completed'
+  t2.tools = [{
+    toolCallId: 'omitted', title: '', kind: 'omitted', status: 'completed',
+    truncated: true, omitted: true, omittedCount: 3, omittedDetail: true, rawInputText: '', contentText: '', content: [],
+  }]
+  const raw = JSON.stringify(store)
+  assert.ok(raw.includes('较旧工具详情已省略') && raw.includes('已省略 12 个较早工具'), 'fixture must carry legacy copy')
+  threads.normalizeStore(store)
+  const stripped = t1.tools.find((t) => t.toolCallId === 'old-stripped')
+  assert.equal(stripped.contentText, 'preview line')
+  assert.equal(stripped.omittedDetail, true)
+  const marker1 = t1.tools.find((t) => t.kind === 'omitted')
+  assert.equal(marker1.omittedCount, 12)
+  assert.equal(marker1.title, '')
+  const marker2 = t2.tools.find((t) => t.kind === 'omitted')
+  assert.equal(marker2.omittedCount, 3)
+  const after = JSON.stringify({ store })
+  assert.ok(!after.includes('较旧工具详情已省略') && !after.includes('已省略 12 个较早工具'), 'normalized store must not keep legacy Chinese copy')
+  const again = JSON.stringify({ store })
+  threads.normalizeStore(store)
+  assert.equal(JSON.stringify({ store }), again, 'normalization must be idempotent')
+})
