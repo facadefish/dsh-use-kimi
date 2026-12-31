@@ -22,7 +22,7 @@
    - Kimi → 客户端（通知）：`session/update`，事件类型含 `agent_message_chunk`、`agent_thought_chunk`、`tool_call`、`tool_call_update`、`plan`、`current_mode_update`、`config_option_update`、`available_commands_update`、`session_info_update`、`usage_update`。
 3. 新线程创建流程：`session/new` → 显式 `session/set_mode` 设为 `default` → 回读 `modes.currentModeId`/`configOptions` 校验 cwd 与模式 → 才允许发 prompt。读回不一致直接失败（fail closed）。
 4. 空闲回收：线程空闲超过 `idleMinutes` 后结束子进程；插件停止/卸载时结束子进程树（Windows 用 `taskkill /T /F`）。
-5. 重启恢复：普通本地线程从本地记录读到 `acpSessionId` 后尝试 `session/resume`，失败才新建会话并在时间线提示"已开启新的 Kimi 会话"；KAP 导入线程失败时**不得**新建替代会话，必须报错并保留原上下文（任务错误详情 `reason:'resume_failed'`）。
+5. 重启恢复：普通本地线程从本地记录读到 `acpSessionId` 后尝试 `session/resume`，失败才新建会话并在时间线提示"已开启新的 Kimi 会话"；KAP 导入线程失败时**不得**新建替代会话，必须报错并保留原上下文（任务错误消息会说明未新建替代会话）。
 
 ### 线程与任务（`lib/threads.js` + `lib/manager.js`）
 

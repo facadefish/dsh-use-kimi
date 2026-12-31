@@ -251,6 +251,39 @@ test('replay at the item boundary stays within the cap once metadata is included
   }
 })
 
+test('legacy persisted replay over the full payload cap is re-trimmed at the read exit', async () => {
+  const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+  mgr.usage.stop()
+  const sr = mgr.getSession('sess-legacy-replay')
+  const thread = threads.createThread(sr.store, { title: 'legacy replay', cwd: work })
+  // Construct a b18-shape replay: serialized items alone <= 200000 bytes, but adding
+  // { truncated, capturedAt } pushes the complete route payload over 200000 bytes.
+  const capturedAt = '2026-12-31T00:00:00.000Z'
+  const overhead = Buffer.byteLength(JSON.stringify({ items: [], truncated: false, capturedAt }), 'utf8') - Buffer.byteLength('[]', 'utf8')
+  const itemBase = Buffer.byteLength(JSON.stringify([{ role: 'assistant', text: '' }]), 'utf8')
+  const textLen = 200000 - overhead + 1 - itemBase
+  const legacyItems = [{ role: 'assistant', text: 'x'.repeat(textLen) }]
+  assert.ok(Buffer.byteLength(JSON.stringify(legacyItems), 'utf8') <= 200000, 'legacy items alone fit the old cap')
+  assert.ok(Buffer.byteLength(JSON.stringify({ items: legacyItems, truncated: false, capturedAt }), 'utf8') > 200000, 'legacy full payload exceeds the new cap')
+  thread.replay = { items: legacyItems, truncated: false, capturedAt }
+  mgr.saveNow(sr)
+  await mgr.stop()
+
+  // Reload from disk as an upgraded process would.
+  const mgr2 = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+  mgr2.usage.stop()
+  const replay = mgr2.getThreadReplay('sess-legacy-replay', thread.id)
+  const bytes = Buffer.byteLength(JSON.stringify(replay), 'utf8')
+  assert.ok(bytes <= 200000, `reloaded replay payload must stay <= 200000 bytes, got ${bytes}`)
+  assert.equal(replay.truncated, true)
+  assert.equal(replay.capturedAt, capturedAt)
+  assert.ok(replay.items.length > 0, 'trimmed replay keeps what still fits')
+  // Ordinary state payloads must still not carry the full replay.
+  const state = JSON.stringify(mgr2.state('sess-legacy-replay'))
+  assert.ok(!state.includes('xxxx'), 'state payload must not leak replay text')
+  await mgr2.stop()
+})
+
 test('routes expose opt-in KAP endpoints and replay without leaking every state payload', () => {
   const routes = fs.readFileSync(path.join(here, '..', 'lib', 'routes.js'), 'utf8')
   assert.match(routes, /\/kimi\/api\/kap\/status/u)
