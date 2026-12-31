@@ -697,14 +697,14 @@ window.__ModuleLoader__.load({
         let disposed = false
         let es = null
         let reconnectTimer = null
-        // A token is per SSE connection and per session: drop the previous one immediately so
-        // an approval can never be sent with a token minted for a different session.
-        panelToken = ''
         setConn('reconnecting')
         setSnap(null)
         load()
         const connect = () => {
           if (disposed) return
+          // A token is per SSE connection and per session: every new connection (manual
+          // reconnect timer included) drops the previous token until the stream sends a new one.
+          panelToken = ''
           try {
             es = new EventSource(`/kimi/api/events?sessionId=${encodeURIComponent(sid)}`)
           } catch {

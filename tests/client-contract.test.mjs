@@ -23,12 +23,13 @@ test('client state responses are guarded by the session that started the request
   assert.doesNotMatch(source, /if \(data\.state\) applyStateResponse\(data\)/)
 })
 
-test('a new SSE connection clears the previous panel token before receiving a new one', () => {
+test('every new SSE connection (including the reconnect timer) clears the previous panel token first', () => {
   const effectStart = source.indexOf('const connect = () => {')
   assert.ok(effectStart > 0)
-  const beforeConnect = source.slice(0, effectStart)
-  const resetAt = beforeConnect.lastIndexOf("panelToken = ''")
-  assert.ok(resetAt > 0, 'panelToken reset missing before SSE connect')
-  const resetWindow = beforeConnect.slice(resetAt)
-  assert.ok(resetWindow.length < 400, 'panelToken reset should sit at the start of the SSE effect')
+  const connectBody = source.slice(effectStart, effectStart + 600)
+  const resetAt = connectBody.indexOf("panelToken = ''")
+  const newSourceAt = connectBody.indexOf('new EventSource')
+  assert.ok(resetAt > 0, 'panelToken reset missing in connect()')
+  assert.ok(newSourceAt > resetAt, 'panelToken reset must happen before opening the SSE stream')
+  assert.ok(newSourceAt - resetAt < 300)
 })

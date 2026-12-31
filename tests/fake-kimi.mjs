@@ -9,8 +9,10 @@
  *   FAKE_MODE_LIE=1        -> set_config_option reports the old mode in the read-back
  *   FAKE_NO_RESUME=1       -> session/resume and session/load fail
  *   FAKE_NO_INIT=1         -> never answer `initialize` (handshake timeout test)
+ *   FAKE_LOG=<file>        -> append every incoming JSON-RPC method name (one per line)
  */
 import readline from 'node:readline'
+import fs from 'node:fs'
 
 const env = process.env
 const sessions = new Map()
@@ -27,6 +29,9 @@ rl.on('line', (line) => {
     msg = JSON.parse(line)
   } catch {
     return
+  }
+  if (env.FAKE_LOG && msg.method) {
+    try { fs.appendFileSync(env.FAKE_LOG, msg.method + '\n') } catch { /* ignore */ }
   }
   if (msg.id !== undefined && msg.method === undefined) {
     const entry = pendingReverse.get(msg.id)

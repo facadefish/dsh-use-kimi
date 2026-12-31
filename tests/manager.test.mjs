@@ -400,6 +400,27 @@ test('background message continuing after the next task starts stays in backgrou
   await mgr.stop()
 })
 
+test('stop() cancels an active turn and closes the ACP session before killing the child', async () => {
+  const logPath = path.join(root, 'stop-methods.log')
+  process.env.FAKE_LOG = logPath
+  try {
+    const mgr = newManager()
+    const { task } = mgr.submitTask('sess-stop', { prompt: '__SLOW__ 等待停止', source: 'panel' })
+    await waitFor(() => findTask(mgr, 'sess-stop', task.id)?.task.status === 'running')
+    // Wait until the prompt actually reached the fake ACP child (status 'running' alone is set
+    // before session/new handshake finishes).
+    await waitFor(() => {
+      try { return fs.readFileSync(logPath, 'utf8').includes('session/prompt') } catch { return false }
+    })
+    await mgr.stop()
+    const log = fs.readFileSync(logPath, 'utf8')
+    assert.match(log, /session\/cancel/)
+    assert.match(log, /session\/close/)
+  } finally {
+    delete process.env.FAKE_LOG
+  }
+})
+
 test('threads: select / rename / delete and active-task guard', async () => {
   const mgr = newManager()
   const a = mgr.createThread('sess-threads', { cwd: work, title: 'A' })
