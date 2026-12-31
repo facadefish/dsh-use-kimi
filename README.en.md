@@ -18,7 +18,7 @@
 
 > **In one line**: DSH plans and coordinates; Kimi reviews plans and verifies results. This plugin hands work to Kimi over **ACP**, shows what was sent, what Kimi did and what came back in the right-side **Kimi Collaboration** panel, and lets you answer approvals, follow up, and check quota there.
 >
-> Since v0.4.0 the main transport is ACP (a `kimi acp` child process); a running `kimi web` is no longer needed. KAP is only an optional read-only quota source.
+> Since v0.4.0 the main transport is ACP (a `kimi acp` child process); a running `kimi web` is no longer needed. KAP is only an optional read-only quota source and an optional cross-device session import.
 
 ---
 
@@ -55,6 +55,7 @@ This plugin brings that loop into DSH:
 | Safe default | New sessions are explicitly set to `default` (manual approval) via `session/set_mode` and read back; `auto`/`yolo` only when the user switches explicitly |
 | Usage strip | Read-only access to the local running `kimi web` OAuth endpoint; unavailable when not running/logged in; never auto-starts `kimi web` |
 | Diagnostics | One-click, 7-check read-only self-check in Settings (Kimi version, ACP initialize, login/quota, settings file, DSH profile); local report only, never writes files or records tokens |
+| KAP import (optional) | When explicitly enabled in Settings, read-only lists local `kimi web` Kimi sessions and imports one as a new collaboration thread; requires a successful `session/load` replay, otherwise rolls back and never creates a replacement via `session/new`; off by default |
 | Auto-open | When the main agent submits a task and you are viewing that DSH session, the right panel opens and focuses the latest task |
 
 <a id="quickstart"></a>
@@ -74,7 +75,7 @@ This plugin brings that loop into DSH:
 **A. GitHub Release (recommended, once published)**
 
 ```bash
-dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.4.1/dsh-use-kimi-0.4.1.tgz
+dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.5.0/dsh-use-kimi-0.5.0.tgz
 ```
 
 **B. From a local checkout**
@@ -148,6 +149,7 @@ Browser "Kimi Collaboration" panel ◀── SSE /kimi/api/events ── Host (t
 - **Local first**: threads, tasks and settings live in `~/.dsh/dsh-use-kimi/`; the plugin adds no telemetry or cloud sync. **Note**: prompts, context, file contents and tool results are sent to Kimi's model service as part of normal requests.
 - **No token storage by the plugin**: quota queries use `server.token` only in Host memory against loopback `kimi web`; it never appears in the frontend, SSE, task storage or tool output.
 - **No auto-start of `kimi web`**: quota shows unavailable when offline; reviews use ACP and do not depend on KAP.
+- **Optional KAP read-only import**: off by default; when enabled, lists local `kimi web` sessions for you to pick one and import; never sends prompts to KAP or rewrites Kimi session files; import requires a successful `session/load` replay and rolls back on failure.
 - **Kimi session files are not rewritten**: only the read-only quota endpoint is called; thread mappings live in the plugin's own directory.
 
 <a id="config"></a>
@@ -165,6 +167,7 @@ Settings live in `~/.dsh/dsh-use-kimi/settings.json` (override root with `DSH_US
 | `defaultCwd` | `""` | Fallback working directory when the DSH session has none |
 | `idleMinutes` | `15` | Reclaim idle ACP child processes after N minutes (0 = never) |
 | `usagePollSeconds` | `120` | Usage poll interval (0 = manual refresh only) |
+| `kapContinuationEnabled` | `false` | Allow read-only listing/import of local `kimi web` (KAP) sessions; off by default |
 
 Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used by both the ACP child and quota lookup).
 
@@ -173,7 +176,7 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 ## FAQ
 
 - **Why not KAP (`kimi web`) as the main channel?** ACP is the standard editor/agent ↔ Kimi protocol with streaming updates, permission requests, session resume and model/mode switching, started on demand as a child process. KAP fits cross-device continuation and read-only quota as an optional capability.
-- **Why can't I see all Kimi Code sessions?** By design: the plugin only manages its own collaboration threads, avoiding exposure or accidental edits of other sessions. Use Kimi's own clients for those.
+- **Why can't I see all Kimi Code sessions?** By default, by design: the plugin only manages its own collaboration threads, avoiding exposure or accidental edits of other sessions. From v0.5.0 you can explicitly enable `kapContinuationEnabled` to read-only list local `kimi web` sessions and import one manually; without it, no other sessions are read or shown.
 - **Quota says unavailable?** Start `kimi web` and log in; the plugin never launches it automatically.
 - **`kimi acp` fails or reports `auth_error`?** Run `kimi login`, then `kimi -p "return OK"` to verify the account; for account concurrency/anti-abuse restrictions follow the service notice — the plugin does not bypass it.
 - **Can multiple Kimi threads run in parallel?** Tasks within one thread run serially; different threads have separate ACP children. Account-level concurrency limits are up to Kimi.
@@ -189,7 +192,7 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 - `default` mode is not “every operation asks”: Kimi may run some safe commands (e.g. `echo`) directly under its own rules; the plugin does not alter that.
 - Follow-up text after reject/edit is sent as a new follow-up message, not as a field on the same request.
 - No fallback for DSH < 0.4.0-rc.2 right-sidebar APIs.
-- v0.2.x features (KAP session browsing, auto-start `kimi web`, `kimi_approve`/`kimi_reply`/`kimi_sessions`) were removed; see [CHANGELOG](CHANGELOG.md).
+- v0.2.x features (KAP session browsing, auto-start `kimi web`, `kimi_approve`/`kimi_reply`/`kimi_sessions`) were removed; v0.5.0's KAP import is an explicit, opt-in, read-only import; see [CHANGELOG](CHANGELOG.md).
 
 <a id="docs"></a>
 
@@ -208,8 +211,8 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 ## Roadmap
 
 - **v0.4.0**: ACP mainline, right-side collaboration panel, five tools, approval cards, explicit safe mode, read-only usage.
-- **v0.4.1 (current)**: `kimi_followup` same-thread follow-up tool (`kimi_handoff` no longer exposes `kind`); resend revision / attempt records; transactional config switching with read-back and partial-failure rollback, panel distinguishes actual vs pending values; tool trace merges out-of-order updates, expandable details, truncation markers and budget limits.
-- **v0.5.0**: optional KAP cross-device continuation, diagnostics/self-check, installer.
+- **v0.4.1**: `kimi_followup` same-thread follow-up tool (`kimi_handoff` no longer exposes `kind`); resend revision / attempt records; transactional config switching with read-back and partial-failure rollback, panel distinguishes actual vs pending values; tool trace merges out-of-order updates, expandable details, truncation markers and budget limits.
+- **v0.5.0 (current)**: diagnostics/self-check (7 read-only checks + panel report); optional KAP cross-device session import (off by default, explicit import, rollback on `session/load` failure); installer and parallel multi-session subscription remain later work.
 - **Not planned**: using Kimi as the DSH main model; browsing all Kimi Code sessions; multi-account systems.
 
 <a id="development"></a>

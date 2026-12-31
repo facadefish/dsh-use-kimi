@@ -2,19 +2,21 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## 0.5.0 — 未发布（开发中）
+## 0.5.0 — 未发布
 
-完整版第一阶段：诊断与自检（B1，Windows 环境下另含 ACP 进程核验）。
+完整版（B1 诊断与自检 + B2 可选 KAP 续接；安装器与并行多会话订阅仍在后续版本）。
 
 ### 新增
 
 - **`GET /kimi/api/selfcheck` 只读诊断**：一次返回 7 项检查——`kimiVersion`（`kimi --version`）、`acpInitialize`（临时 `kimi acp` 只做 `initialize`，不建会话、不 prompt）、`acpLogin`（按凭据文件判断，不冒认登录成功）、`kapLogin` / `kapUsage`（经本机 `kimi web` 的只读 OAuth 接口）、`settingsDir`（`settings.json` 可解析）、`dshProfile`（当前 DSH profile/运行时版本）。每项返回 `ok`/`warn`/`fail`/`unknown` 与可读说明；整体 `ok` 仅表示没有 `fail`。
 - **面板「诊断与自检」**：设置区底部一键运行、逐项状态圆点与说明、复制完整 JSON 报告；结果只在本地展示，不上传。
 - **只读与保密保证**：自检不创建 `settings` 目录、不改写 `settings.json`、不拉起 `kimi web`；报告不含 token、凭据内容或 Authorization 头（`tests/selfcheck.test.mjs` 覆盖）。
+- **KAP 可选续接（默认关闭）**：设置里开启 `kapContinuationEnabled` 后，面板可只读列出本机 `kimi web` 的 Kimi 会话，并显式选择一个导入为新的协同线程。导入必须成功执行 `session/load` 并接收原会话回放，**失败即回滚，绝不回退到 `session/new` 新建替代会话**；回放内容按 400 项 / 60000 字符上限保存在线程里，可在面板展开查看。
+- **KAP 只读与开关边界**：未开启时 `kapStatus` 返回 `disabled`，`/kimi/api/kap/*` 全部拒绝，不探测、不读取 token、不启动 `kimi web`；开启后只读调用 `/api/v1/sessions` 与 `/api/v1/sessions/<id>`，不向 KAP 发送任何 prompt。
 
 ### 验证状态
 
-- `npm test` 57/57 通过（新增 `tests/selfcheck.test.mjs` 4 项与客户端/路由契约 1 项）。
+- `npm test` 65/65 通过（新增 `tests/selfcheck.test.mjs` 4 项、`tests/kap.test.mjs` 5 项、客户端/路由契约 1 项）。
 
 ## 0.4.1 — 2027-01-01
 

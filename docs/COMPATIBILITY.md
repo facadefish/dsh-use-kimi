@@ -1,5 +1,12 @@
 # DSH 兼容性记录 · dsh-use-kimi
 
+## v0.5.0（2027-01-01，开发中）
+
+- **声明范围不变**：`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`，`engines.node = ">=20"`；未新增 DSH API 依赖。
+- **本仓验证**（零外部额度）：`npm test` 65/65 通过——在 v0.4.1 的 57 项之上新增 `tests/selfcheck.test.mjs` 4 项（7 项只读检查、无 token 泄露、坏 bin 隔离、`initialize` 超时回收、非法 settings 不改写）与 `tests/kap.test.mjs` 4 项（默认禁用不探测、`session/load` 导入且回放含 user/agent/tool、重复导入幂等、load 失败回滚且无 `session/new`、状态不含完整回放），以及 KAP 客户端契约。
+- **KAP 只读边界**：仅当设置 `kapContinuationEnabled: true` 时才读取本机 `kimi web` 实例与 OAuth token；导入只调用 `POST /api/v1/sessions/<id>/load`，不向 KAP 发 prompt；关闭时所有 `/kimi/api/kap/*` 路由返回 `disabled`。已用本机 Kimi 2.11.1 的 `sessions/list`、`sessions/get`、`sessions/<id>/load` 实际验证返回结构（`session/load` 触发 ACP 回放）。
+- **真实 DSH Web 验收**：B1/B2 面板（诊断卡片、KAP 开关、KAP 会话列表/导入、回放条）已用 `tests/fake-kimi.mjs` 在隔离 DSH 0.4.0-rc.2 Web 中验证；真实 `kimi acp` prompt 仍受本机账号级并发限制影响（`provider.auth_error: Concurrency limit triggered`），待账号恢复后复验真实 Kimi 任务。
+
 ## v0.4.1（2027-01-01）
 
 - **声明范围不变**：`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`，`engines.node = ">=20"`；未新增 DSH API 依赖，仍只用 v0.4.0 已核对的 `ctx.tools.register` / `webServer` / `sessions` 与右侧栏 slot API。

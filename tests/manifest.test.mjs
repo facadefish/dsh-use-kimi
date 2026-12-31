@@ -1,5 +1,5 @@
 /**
- * tests/manifest.test.mjs — static manifest & repo hygiene checks for v0.4.1.
+ * tests/manifest.test.mjs — static manifest & repo hygiene checks for v0.5.0.
  *
  * Why: v0.2.4 shipped a DSH range that promised 0.2.2+ while using APIs only stable in 0.4;
  * and the ACP rewrite must never add @deepseek-ai/* runtime deps (zero-resolution-risk rule
@@ -15,8 +15,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
-test('manifest: version 0.4.1 and DSH range covers 0.4.0-rc.2 but not 0.5 prereleases', () => {
-  assert.equal(pkg.version, '0.4.1')
+test('manifest: version 0.5.0 and DSH range covers 0.4.0-rc.2 but not 0.5 prereleases', () => {
+  assert.equal(pkg.version, '0.5.0')
   assert.equal(pkg.engines.dsh, '>=0.4.0-rc.2 <0.5.0-0')
 })
 
@@ -33,10 +33,10 @@ test('manifest: every exported / files entry exists', () => {
   for (const entry of entries) {
     assert.ok(fs.existsSync(path.join(root, entry)), `missing ${entry}`)
   }
-  for (const file of ['index.js', 'client.js', 'lib/acp.js', 'lib/manager.js', 'lib/threads.js', 'lib/settings.js', 'lib/usage.js', 'lib/routes.js', 'lib/tools.js']) {
+  for (const file of ['index.js', 'client.js', 'lib/acp.js', 'lib/kap.js', 'lib/manager.js', 'lib/threads.js', 'lib/settings.js', 'lib/usage.js', 'lib/routes.js', 'lib/tools.js']) {
     assert.ok(fs.existsSync(path.join(root, file)), `missing ${file}`)
   }
-  for (const gone of ['lib/hub.js', 'lib/kap.js', 'lib/ws.js']) {
+  for (const gone of ['lib/hub.js', 'lib/ws.js']) {
     assert.ok(!fs.existsSync(path.join(root, gone)), `${gone} should be removed in v0.4.0`)
   }
 })
@@ -44,7 +44,7 @@ test('manifest: every exported / files entry exists', () => {
 test('manifest: no runtime @deepseek-ai dependencies and host code imports only node: / local files', () => {
   assert.equal(pkg.dependencies, undefined)
   assert.equal(pkg.peerDependencies, undefined)
-  const files = ['index.js', 'lib/acp.js', 'lib/manager.js', 'lib/threads.js', 'lib/settings.js', 'lib/usage.js', 'lib/routes.js', 'lib/tools.js']
+  const files = ['index.js', 'lib/acp.js', 'lib/kap.js', 'lib/manager.js', 'lib/threads.js', 'lib/settings.js', 'lib/usage.js', 'lib/routes.js', 'lib/tools.js']
   for (const file of files) {
     const src = fs.readFileSync(path.join(root, file), 'utf8')
     const imports = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1])

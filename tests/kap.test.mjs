@@ -1,0 +1,129 @@
+/**
+ * tests/kap.test.mjs — opt-in KAP continuation (v0.5.0).
+ *
+ * The import path must be provable without touching a real ~/.kimi-code:
+ *  - disabled by default, and nothing (not even discovery) runs while disabled;
+ *  - an import always goes through session/load and never falls back to session/new;
+ *  - a failed load rolls the thread back and creates nothing;
+ *  - replay text is bounded and available through the read-only replay endpoint.
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-use-kimi-kap-'))
+const work = path.join(root, 'work')
+fs.mkdirSync(work, { recursive: true })
+process.env.DSH_USE_KIMI_HOME = path.join(root, 'dsh-home')
+process.env.KIMI_CODE_HOME = path.join(root, 'kimi-home')
+
+const threads = await import('../lib/threads.js')
+const { KimiManager } = await import('../lib/manager.js')
+const { DEFAULT_SETTINGS } = await import('../lib/settings.js')
+const kap = await import('../lib/kap.js')
+
+const KAP_ID = 'session_kap_test_1'
+
+function fakeKap(calls) {
+  const info = { id: KAP_ID, title: 'KAP 旧评审', cwd: work, updatedAt: '2026-01-01T00:00:00.000Z' }
+  return {
+    inst: { product: 'kimi-code-cli', version: '2.11.1' },
+    async listSessions() { calls.list.push(1); return [info] },
+    async getSession(id) { calls.get.push(id); return info },
+  }
+}
+
+function settings(extra = {}) {
+  return {
+    ...DEFAULT_SETTINGS,
+    kimiBin: path.join(here, 'fake-kimi.cmd'),
+    idleMinutes: 0,
+    usagePollSeconds: 0,
+    defaultCwd: work,
+    ...extra,
+  }
+}
+
+test('KAP is disabled by default and never touches the local Kimi instance', async () => {
+  let factoryCalls = 0
+  const mgr = new KimiManager({ settings: settings(), getSessionCwd: () => work, kapClientFactory: async () => { factoryCalls += 1; return fakeKap({ list: [], get: [] }) } })
+  mgr.usage.stop()
+  assert.deepEqual(await mgr.kapStatus(), { enabled: false, available: false, reason: 'disabled' })
+  await assert.rejects(() => mgr.listKapSessions('sess-disabled'), /未启用/u)
+  await assert.rejects(() => mgr.importKapThread('sess-disabled', { kapSessionId: KAP_ID }), /未启用/u)
+  assert.equal(factoryCalls, 0)
+  await mgr.stop()
+})
+
+test('KAP import loads the original session, records bounded replay, and is idempotent', async () => {
+  const calls = { list: [], get: [] }
+  const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap(calls) })
+  mgr.usage.stop()
+  const status = await mgr.kapStatus()
+  assert.equal(status.enabled, true)
+  assert.equal(status.available, true)
+  const list = await mgr.listKapSessions('sess-kap')
+  assert.equal(list.length, 1)
+  const result = await mgr.importKapThread('sess-kap', { kapSessionId: KAP_ID })
+  assert.equal(result.existing, false)
+  assert.equal(result.thread.origin, 'kap')
+  assert.equal(result.thread.kapSessionId, KAP_ID)
+  assert.ok(result.replayCount >= 3, 'user + agent + tool replay items are kept')
+  const detail = mgr.state('sess-kap', { threadId: result.thread.id })
+  const thread = detail.thread
+  assert.equal(thread.acpSessionId, KAP_ID, 'must load the given KAP session id, not create a new one')
+  assert.equal(thread.replay, undefined, 'full replay is not shipped in every state payload')
+  const replay = mgr.getThreadReplay('sess-kap', result.thread.id)
+  assert.ok(replay.items.some((i) => i.role === 'user' && i.text.includes('旧问题')))
+  assert.ok(replay.items.some((i) => i.role === 'agent' && i.text.includes('旧回答')))
+  assert.ok(replay.items.some((i) => i.role === 'tool' && i.toolCallId === 'replay-tool-1'))
+  const again = await mgr.importKapThread('sess-kap', { kapSessionId: KAP_ID })
+  assert.equal(again.existing, true)
+  assert.equal(again.thread.id, result.thread.id)
+  await mgr.stop()
+})
+
+test('KAP account discovery honours KIMI_CODE_HOME', () => {
+  const home = process.env.KIMI_CODE_HOME
+  const dir = path.join(home, 'server', 'instances')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(home, 'server.token'), 'test-token\n')
+  fs.writeFileSync(path.join(dir, 'one.json'), JSON.stringify({
+    server_id: 'srv-test', port: 45678, host: '127.0.0.1', product: 'kimi-code-cli', host_version: '2.11.1', started_at: 1,
+  }))
+  const instances = kap.readInstances()
+  assert.equal(instances.length, 1)
+  assert.equal(instances[0].origin, 'http://127.0.0.1:45678')
+  assert.equal(instances[0].token, 'test-token')
+})
+
+test('failed session/load rolls back and never creates a replacement session', async () => {
+  process.env.FAKE_NO_RESUME = '1'
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const before = mgr.state('sess-fail', {}).threads.length
+    await assert.rejects(() => mgr.importKapThread('sess-fail', { kapSessionId: KAP_ID }), /session\/load 失败/u)
+    const after = mgr.state('sess-fail', {}).threads.length
+    assert.equal(after, before, 'failed import must not leave a thread behind')
+    await mgr.stop()
+  } finally {
+    delete process.env.FAKE_NO_RESUME
+  }
+})
+
+test('routes expose opt-in KAP endpoints and replay without leaking every state payload', () => {
+  const routes = fs.readFileSync(path.join(here, '..', 'lib', 'routes.js'), 'utf8')
+  assert.match(routes, /\/kimi\/api\/kap\/status/u)
+  assert.match(routes, /\/kimi\/api\/kap\/sessions/u)
+  assert.match(routes, /\/kimi\/api\/kap\/import/u)
+  assert.match(routes, /\/threads\/.*\/replay|seg\[2\] === 'replay'/u)
+  const client = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8')
+  assert.match(client, /label\.kap\.enabled/u)
+  assert.match(client, /btn\.kap\.import/u)
+  assert.match(client, /label\.replay\.open/u)
+})

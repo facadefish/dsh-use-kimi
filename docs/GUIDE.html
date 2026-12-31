@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Kimi 协同台 · 使用说明书（v0.4.1）</title>
+<title>Kimi 协同台 · 使用说明书（v0.5.0）</title>
 <style>
   :root { --ink:#1c2330; --muted:#5b6777; --line:#d7dde7; --bg:#f6f8fb; --card:#fff; --brand:#2f6fed; --brand-soft:#eaf1ff; --ok:#1e7a4c; --ok-soft:#e9f7ef; --warn:#b7791f; --warn-soft:#fff7e6; --code:#f0f3f8; }
   * { box-sizing:border-box; }
@@ -42,7 +42,7 @@
 <body>
 <main>
   <h1>Kimi 协同台 · 使用说明书</h1>
-  <p class="sub">适用于 dsh-use-kimi v0.4.1（ACP 主线）。把 Kimi Code 当副评审，派活、看过程、批权限、看额度都在 DSH 右侧栏。</p>
+  <p class="sub">适用于 dsh-use-kimi v0.5.0（ACP 主线 + 可选 KAP 续接）。把 Kimi Code 当副评审，派活、看过程、批权限、看额度都在 DSH 右侧栏。</p>
 
   <div class="card analogy">
     <b>生活类比：</b>DSH 是项目经理，Kimi 是外部审图专家。你把图纸（方案/成果）装进"送审袋"（<code>kimi_handoff</code>）交给专家，专家在自己的办公室（独立的 Kimi 会话）里审；你想知道专家看到了什么、改到哪一步、最后结论是什么，就打开右侧的"协同窗口"看清单。专家要动你的文件时得举手请示，只有你在窗口里点"允许"才算数，项目经理本身没有批准权。
@@ -77,7 +77,7 @@
     <li>确认 DSH 版本 ≥ 0.4.0-rc.2，且能打开 Web 界面（默认 <code>http://127.0.0.1:3080</code>）。</li>
     <li>安装插件（三选一）：
       <ul>
-        <li>GitHub Release：<code>dsh plugin --profile web add &lt;v0.4.1 tarball 地址&gt;</code></li>
+        <li>GitHub Release：<code>dsh plugin --profile web add &lt;v0.5.0 tarball 地址&gt;</code></li>
         <li>本地源码目录：<code>dsh plugin --profile web add .</code></li>
         <li>DSH 界面「插件 → 发现/本地目录」安装</li>
       </ul>
@@ -151,7 +151,7 @@
   <h2>八、验收记录（v0.4.1 开发期）</h2>
   <table>
     <tr><th>项目</th><th>结果</th></tr>
-    <tr><td>零额度自动化测试</td><td><code>npm test</code> 52/52 通过（假 ACP 服务端驱动真实 manager/acp；新增 followup 同线程/隔离、配置在线切换/拒绝/回滚/忙碌待生效、重发 revision、工具轨迹合并/截断/预算，以及四轮复审回归：模型侧渲染队列/超时、终态粘住、预算硬上限与 tools 广播、resend 家族版本、评审者行静态 seam、词典对齐、无活动任务的后台更新忽略旧任务 tombstone、旧存储中文省略文案清理与 <code>omittedCount</code> 回填；manifest、客户端契约与插件冒烟）</td></tr>
+    <tr><td>零额度自动化测试</td><td><code>npm test</code> 65/65 通过（假 ACP 服务端驱动真实 manager/acp；覆盖 v0.4.1 的 followup/配置事务/工具轨迹/resend 家族，以及 v0.5.0 的自检 7 项、KAP 默认禁用/导入回放/失败回滚且不发 <code>session/new</code>、KAP 客户端契约；manifest、客户端契约与插件冒烟）</td></tr>
     <tr><td>真实 <code>kimi acp</code> 手测</td><td>会话创建、模式设置、prompt 流、写文件审批允许后成功通过（2026-12-31）</td></tr>
     <tr><td>真实 DSH Web 加载</td><td>v0.4.0 已在隔离 <code>DSH_HOME</code> 下通过真实 DSH 0.4.0-rc.2 Web 验证（右侧栏 tab、任务自动展开、额度条、真实审批卡拒绝、同线程追问，2026-12-31 19:00–19:06）；v0.4.1 面板 UI 亦已在隔离 <code>DSH_HOME</code>/<code>DSH_USE_KIMI_HOME</code> 下用真实 DSH 0.4.0-rc.2 Web + 假 ACP 后端逐项验收（开始页卡片、额度条、线程/任务卡、底部追问、模型下拉在线生效、工具详情展开/复制、审批卡拒绝、编辑重发，2027-01-01 01:10–01:30）；真实 <code>kimi acp</code> 任务在该窗口仍受账号并发限制影响，待恢复后复验</td></tr>
     <tr><td>已知账号风险</td><td>2026-12-31 16:02–16:21 本机曾报账号级 <code>auth_error: Concurrency limit triggered</code>（<code>kimi acp</code> 与 <code>kimi -p</code> 同报，KAP 网页仍可用），约 20 分钟后恢复；原因未确认</td></tr>

@@ -71,3 +71,21 @@ test('diagnostics UI: self-check strings are localized, wired to the API, and th
   assert.ok(block.length > 300)
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/u)
 })
+
+test('KAP continuation UI is opt-in, localized, and never part of the default flow', () => {
+  for (const key of [
+    "'label.kap.enabled':", "'btn.kap.list':", "'btn.kap.import':", "'label.replay.open':",
+  ]) {
+    assert.equal(source.split(key).length - 1, 2, `${key} must exist in both zh and en dictionaries`)
+  }
+  assert.match(source, /kapContinuationEnabled: Boolean\(settingsDraft\.kapContinuationEnabled\)/u)
+  assert.match(source, /const doListKapSessions = useCallback/u)
+  assert.match(source, /const doImportKap = useCallback/u)
+  assert.match(source, /const doToggleReplay = useCallback/u)
+  assert.match(source, /\/kap\/status\?sessionId=/u)
+  assert.match(source, /\/kap\/import/u)
+  // The KAP block must use DSH theme variables only.
+  const block = source.split('\n').filter((line) => /^\.duk-(kap|replay|check)/u.test(line)).join('\n')
+  assert.ok(block.length > 100)
+  assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/u)
+})

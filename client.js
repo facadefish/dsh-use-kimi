@@ -176,6 +176,26 @@ window.__ModuleLoader__.load({
       'selfcheck.title.kapUsage': 'KAP 用量',
       'selfcheck.title.settingsDir': '设置目录',
       'selfcheck.title.dshProfile': 'DSH 版本 / profile',
+      'label.kap': 'KAP 续接（可选）',
+      'label.kap.enabled': '启用 KAP 续接',
+      'label.kap.hint': '默认关闭。开启后可在面板中列出本机 Kimi 会话，导入为新的协同线程；首次导入必须成功载入原会话，绝不新建替代会话。',
+      'label.kap.status': 'KAP 状态',
+      'label.kap.status.disabled': '未启用',
+      'label.kap.status.available': '可用（只读列出本机会话）',
+      'label.kap.status.unavailable': '不可用',
+      'label.kap.sessions': '本机 Kimi 会话',
+      'label.kap.select': '选择会话',
+      'btn.kap.list': '列出会话',
+      'btn.kap.import': '导入为新线程',
+      'btn.kap.refresh': '刷新状态',
+      'msg.kap.imported': '已导入 KAP 会话（原会话内容已回放）',
+      'label.replay': '导入前的对话回放',
+      'label.replay.open': '查看回放',
+      'label.replay.close': '收起回放',
+      'label.replay.empty': '没有可回放的内容',
+      'label.replay.user': '用户',
+      'label.replay.assistant': 'Kimi',
+      'label.replay.truncated': '回放内容过长，已保留最近的部分',
     }
     const EN = {
       'tab.title': 'Kimi',
@@ -324,6 +344,26 @@ window.__ModuleLoader__.load({
       'selfcheck.title.kapUsage': 'KAP usage',
       'selfcheck.title.settingsDir': 'Settings directory',
       'selfcheck.title.dshProfile': 'DSH version / profile',
+      'label.kap': 'KAP continuation (optional)',
+      'label.kap.enabled': 'Enable KAP continuation',
+      'label.kap.hint': 'Off by default. When enabled, list local Kimi sessions and import one as a new collaboration thread; the first import must load the original session, never create a replacement.',
+      'label.kap.status': 'KAP status',
+      'label.kap.status.disabled': 'Disabled',
+      'label.kap.status.available': 'Available (read-only local sessions)',
+      'label.kap.status.unavailable': 'Unavailable',
+      'label.kap.sessions': 'Local Kimi sessions',
+      'label.kap.select': 'Select a session',
+      'btn.kap.list': 'List sessions',
+      'btn.kap.import': 'Import as new thread',
+      'btn.kap.refresh': 'Refresh status',
+      'msg.kap.imported': 'KAP session imported (original conversation replayed)',
+      'label.replay': 'Conversation replay (pre-import)',
+      'label.replay.open': 'Show replay',
+      'label.replay.close': 'Hide replay',
+      'label.replay.empty': 'Nothing to replay',
+      'label.replay.user': 'User',
+      'label.replay.assistant': 'Kimi',
+      'label.replay.truncated': 'Replay is too long; only the most recent part is kept.',
     }
 
     // ---------------------------------------------------------------- helpers
@@ -546,6 +586,14 @@ window.__ModuleLoader__.load({
 .duk-sc-title { font-weight: 600; }
 .duk-sc-summary { color: var(--dsw-alias-label-secondary); word-break: break-word; }
 .duk-sc-detail { color: var(--dsw-alias-label-secondary); font-size: 11px; word-break: break-word; }
+.duk-kap { border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 6px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.duk-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.duk-kap-status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.duk-kap-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow: auto; }
+.duk-kap-item { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.duk-replay { border-top: 1px solid var(--dsw-alias-border-l1); margin-top: 6px; padding-top: 6px; }
+.duk-replay-list { max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.duk-replay-item { font-size: 11px; white-space: pre-wrap; word-break: break-word; }
 .duk-field { display: flex; flex-direction: column; gap: 2px; }
 .duk-field > label { font-size: 10px; color: var(--dsw-alias-label-secondary, #999); }
 .duk-empty { color: var(--dsw-alias-label-secondary, #999); padding: 14px 4px; text-align: center; font-size: 12px; }
@@ -819,6 +867,14 @@ window.__ModuleLoader__.load({
       const [scReport, setScReport] = useState(null)
       const [scRunning, setScRunning] = useState(false)
       const [scError, setScError] = useState(null)
+      const [kapStatus, setKapStatus] = useState(null)
+      const [kapSessions, setKapSessions] = useState([])
+      const [kapChoice, setKapChoice] = useState('')
+      const [kapError, setKapError] = useState(null)
+      const [kapBusy, setKapBusy] = useState('')
+      const [replayOpen, setReplayOpen] = useState(null)
+      const [replayData, setReplayData] = useState(null)
+      const [replayLoading, setReplayLoading] = useState('')
       const listRef = useRef(null)
       const stickRef = useRef(true)
       const toastTimer = useRef(null)
@@ -1031,6 +1087,17 @@ window.__ModuleLoader__.load({
       // cleanup toast timer
       useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
 
+      // Refresh the optional KAP status whenever the settings drawer opens; the status is
+      // display-only and this request never imports or prompts anything by itself.
+      useEffect(() => {
+        if (!showSettings) return undefined
+        let alive = true
+        apiGet(`/kap/status?sessionId=${encodeURIComponent(sid)}`)
+          .then((data) => { if (alive) setKapStatus(data && data.kap ? data.kap : null) })
+          .catch((err) => { if (alive) setKapError(err && err.message ? err.message : String(err)) })
+        return () => { alive = false }
+      }, [showSettings, sid])
+
       const run = useCallback(async (label, fn) => {
         if (busy) return
         setBusy(label)
@@ -1180,6 +1247,7 @@ window.__ModuleLoader__.load({
             defaultMode: settingsDraft.defaultMode,
             idleMinutes: num(settingsDraft.idleMinutes, 15),
             usagePollSeconds: num(settingsDraft.usagePollSeconds, 120),
+            kapContinuationEnabled: Boolean(settingsDraft.kapContinuationEnabled),
           })
           const cur = snapRef.current
           if (cur && data.settings) setSnap({ ...cur, settings: data.settings })
@@ -1190,6 +1258,7 @@ window.__ModuleLoader__.load({
 
       const openSettings = useCallback(() => {
         setSettingsDraft({ ...settings })
+        setKapError(null)
         setShowSettings((v) => !v)
       }, [settings])
 
@@ -1214,6 +1283,64 @@ window.__ModuleLoader__.load({
           else flash(tt('msg.copyFailed', '复制失败'), true)
         })
       }, [scReport, flash, tt])
+
+      const doLoadKapStatus = useCallback(async () => {
+        setKapError(null)
+        try {
+          const data = await apiGet(`/kap/status?sessionId=${encodeURIComponent(sid)}`)
+          setKapStatus(data && data.kap ? data.kap : null)
+        } catch (err) {
+          setKapStatus(null)
+          setKapError(err && err.message ? err.message : String(err))
+        }
+      }, [sid])
+
+      const doListKapSessions = useCallback(async () => {
+        setKapBusy('list')
+        setKapError(null)
+        try {
+          const data = await apiGet(`/kap/sessions?sessionId=${encodeURIComponent(sid)}&limit=50`)
+          const list = data && Array.isArray(data.sessions) ? data.sessions : []
+          setKapSessions(list)
+          setKapChoice((prev) => (prev && list.some((s) => s.id === prev) ? prev : (list[0] && list[0].id) || ''))
+        } catch (err) {
+          setKapError(err && err.message ? err.message : String(err))
+        } finally {
+          setKapBusy('')
+        }
+      }, [sid])
+
+      const doImportKap = useCallback(async () => {
+        if (!kapChoice) return
+        setKapBusy('import')
+        setKapError(null)
+        try {
+          const data = await apiPost('/kap/import', { sessionId: sid, kapSessionId: kapChoice })
+          applyStateResponse(data, sid)
+          flash(tt('msg.kap.imported', '已导入 KAP 会话（原会话内容已回放）'))
+          setKapSessions([])
+          setKapChoice('')
+        } catch (err) {
+          setKapError(err && err.message ? err.message : String(err))
+        } finally {
+          setKapBusy('')
+        }
+      }, [kapChoice, sid, applyStateResponse, flash, tt])
+
+      const doToggleReplay = useCallback(async (threadId) => {
+        if (replayOpen === threadId) { setReplayOpen(null); setReplayData(null); return }
+        setReplayLoading(threadId)
+        setReplayData(null)
+        try {
+          const data = await apiGet(`/threads/${encodeURIComponent(threadId)}/replay?sessionId=${encodeURIComponent(sid)}`)
+          setReplayData(data && data.replay ? data.replay : null)
+          setReplayOpen(threadId)
+        } catch (err) {
+          flash(`${tt('msg.actionFailed', '操作失败：')}${err && err.message ? err.message : err}`, true)
+        } finally {
+          setReplayLoading('')
+        }
+      }, [replayOpen, sid, flash, tt])
 
       // ---- render ----
       if (!sid) {
@@ -1328,6 +1455,51 @@ window.__ModuleLoader__.load({
                   )
                 : h('div', { className: 'duk-muted' }, tt('label.selfcheck.empty', '尚未运行自检')),
             ),
+            h('div', { className: 'duk-kap' },
+              h('div', { className: 'duk-section-label' }, tt('label.kap', 'KAP 续接（可选）')),
+              h('label', { className: 'duk-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: Boolean(settingsDraft.kapContinuationEnabled),
+                  onChange: (e) => setSettingsDraft({ ...settingsDraft, kapContinuationEnabled: e.target.checked }),
+                }),
+                tt('label.kap.enabled', '启用 KAP 续接'),
+              ),
+              h('div', { className: 'duk-muted' }, tt('label.kap.hint', '')),
+              kapStatus && kapStatus.enabled
+                ? h('div', { className: 'duk-kap-status' },
+                    h('span', { className: 'duk-muted' },
+                      kapStatus.available
+                        ? `${tt('label.kap.status', 'KAP 状态')}: ${tt('label.kap.status.available', '可用')}${kapStatus.version ? ` · ${kapStatus.version}` : ''}`
+                        : `${tt('label.kap.status', 'KAP 状态')}: ${tt('label.kap.status.unavailable', '不可用')}${kapStatus.reason ? ` · ${kapStatus.reason}` : ''}`),
+                    h('button', { className: 'duk-btn', onClick: doLoadKapStatus }, tt('btn.kap.refresh', '刷新状态')),
+                  )
+                : h('div', { className: 'duk-kap-status' },
+                    h('span', { className: 'duk-muted' }, `${tt('label.kap.status', 'KAP 状态')}: ${tt('label.kap.status.disabled', '未启用')}`),
+                    h('button', { className: 'duk-btn', onClick: doLoadKapStatus }, tt('btn.kap.refresh', '刷新状态')),
+                  ),
+              kapStatus && kapStatus.enabled && kapStatus.available
+                ? h('div', { className: 'duk-kap' },
+                    h('div', { className: 'duk-row' },
+                      h('button', { className: 'duk-btn', disabled: Boolean(kapBusy), onClick: doListKapSessions },
+                        kapBusy === 'list' ? tt('label.selfcheck.running', '处理中…') : tt('btn.kap.list', '列出会话')),
+                    ),
+                    kapError ? h('div', { className: 'duk-config-hint err' }, kapError) : null,
+                    kapSessions.length
+                      ? h('div', { className: 'duk-kap-list' },
+                          kapSessions.map((s) => h('label', { key: s.id, className: 'duk-kap-item' },
+                            h('input', { type: 'radio', name: 'duk-kap-choice', checked: kapChoice === s.id, onChange: () => setKapChoice(s.id) }),
+                            h('span', { className: 'duk-muted' }, `${s.title || s.id}${s.updatedAt ? ` · ${fmtClock(s.updatedAt)}` : ''}`),
+                          )),
+                          h('div', { className: 'duk-row' },
+                            h('button', { className: 'duk-btn duk-primary', disabled: Boolean(kapBusy) || !kapChoice, onClick: doImportKap },
+                              kapBusy === 'import' ? tt('label.selfcheck.running', '处理中…') : tt('btn.kap.import', '导入为新线程')),
+                          ),
+                        )
+                      : null,
+                  )
+                : null,
+            ),
           )
         : null
 
@@ -1341,11 +1513,37 @@ window.__ModuleLoader__.load({
             },
               h(Dot, { status: th.status }),
               h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, th.title || th.id),
+              th.origin === 'kap' ? h('span', { className: 'duk-tag' }, 'KAP') : null,
             ))
           : h('span', { className: 'duk-muted' }, tt('label.threads', '协同线程')),
         h('span', { className: 'duk-spacer' }),
         h('button', { className: 'duk-btn', disabled: Boolean(busy), onClick: doCreateThread }, `+ ${tt('btn.newThread', '新线程')}`),
       )
+
+      const replayBar = activeThread && activeThread.origin === 'kap' && activeThread.replayCount > 0
+        ? h('div', { className: 'duk-replay' },
+            h('div', { className: 'duk-row' },
+              h('button', { className: 'duk-btn', disabled: replayLoading === activeThread.id, onClick: () => doToggleReplay(activeThread.id) },
+                replayLoading === activeThread.id
+                  ? tt('label.selfcheck.running', '处理中…')
+                  : replayOpen === activeThread.id
+                    ? tt('label.replay.close', '收起回放')
+                    : `${tt('label.replay.open', '查看回放')} (${activeThread.replayCount})`),
+            ),
+            replayOpen === activeThread.id
+              ? h('div', { className: 'duk-replay-list' },
+                  replayData && Array.isArray(replayData.items) && replayData.items.length
+                    ? replayData.items.map((item, i) => item.role === 'tool'
+                        ? h('div', { key: i, className: 'duk-muted duk-replay-item' }, `[${item.kind || 'tool'}] ${item.title || item.toolCallId || ''} · ${item.status || ''}`)
+                        : h('div', { key: i, className: 'duk-replay-item' },
+                            h('span', { className: 'duk-muted' }, `${item.role === 'user' ? tt('label.replay.user', '用户') : tt('label.replay.assistant', 'Kimi')}：`),
+                            item.text || ''))
+                    : h('div', { className: 'duk-muted' }, tt('label.replay.empty', '没有可回放的内容')),
+                  replayData && replayData.truncated ? h('div', { className: 'duk-muted' }, tt('label.replay.truncated', '回放内容过长，已保留最近的部分')) : null,
+                )
+              : null,
+          )
+        : null
 
       const configRow = activeThread
         ? h('div', { className: 'duk-config' },
@@ -1454,6 +1652,7 @@ window.__ModuleLoader__.load({
         h(UsageStrip, { usage: snap && snap.usage, tt, onRefresh: doRefreshUsage, busy: Boolean(busy) }),
         reviewerRow,
         threadRow,
+        replayBar,
         configRow,
         list,
         backgroundEl,

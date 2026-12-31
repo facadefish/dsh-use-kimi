@@ -20,7 +20,7 @@
 
 > **一句话**：DSH 负责想和调度，Kimi 负责评审方案、验收成果。这个插件用 **ACP** 把任务交给 Kimi，在右侧「Kimi 协同」面板看到交了什么、Kimi 做了什么、返回了什么，并在这里回答审批、继续追问、查看额度。
 >
-> v0.4.0 起主通道是 ACP（`kimi acp` 子进程），不再需要常驻 `kimi web`；KAP 仅作为可选的只读额度来源。
+> v0.4.0 起主通道是 ACP（`kimi acp` 子进程），不再需要常驻 `kimi web`；KAP 仅作为可选的只读额度来源与可选的跨端会话续接。
 
 ---
 
@@ -57,6 +57,7 @@ DSH 主 Agent 在关键节点需要一个”副评审”：把方案或成果交
 | 安全默认 | 新会话先用 `session/set_mode` 设为 `default`（手动审批）并回读校验；`auto`/`yolo` 只能由用户明确切换 |
 | 用量条 | 只读访问本机运行中的 `kimi web` 的 OAuth 接口；未运行/未登录显示不可用，不自动拉起进程 |
 | 诊断与自检 | 面板设置区一键运行 7 项只读检查（Kimi 版本、ACP 初始化、登录/额度、设置文件、DSH profile），只展示本地报告，不写文件、不记录 token |
+| KAP 续接（可选） | 设置里显式开启后，可只读列出本机 `kimi web` 的 Kimi 会话，并选择一个导入为新的协同线程；必须 `session/load` 成功回放，失败即回滚，绝不新建替代会话；默认关闭 |
 | 自动展开 | 主 Agent 提交任务时，如果当前正看着该 DSH 会话，右侧面板自动打开并定位到最新任务 |
 
 <a id="quickstart"></a>
@@ -76,7 +77,7 @@ DSH 主 Agent 在关键节点需要一个”副评审”：把方案或成果交
 **方式 A：从 GitHub Release 安装（推荐，发布后）**
 
 ```bash
-dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.4.1/dsh-use-kimi-0.4.1.tgz
+dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.5.0/dsh-use-kimi-0.5.0.tgz
 ```
 
 **方式 B：从源码目录安装（开发/本机调试）**
@@ -150,6 +151,7 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 - **本地优先**：线程、任务、设置都在本机 `~/.dsh/dsh-use-kimi/`；插件不新增遥测、不含云同步。**注意**：prompt、附加上下文、文件内容和工具结果会按 Kimi 模型服务请求发送给 Kimi，这是服务本身的行为。
 - **插件自身不存储 token**：额度查询只在 Host 内存中带 `server.token` 访问 loopback 的 `kimi web`，token 不出现在前端、SSE、任务存储或工具输出里。
 - **不自动拉起 `kimi web`**：额度不可用时就显示不可用；评审走 ACP，不依赖 KAP。
+- **KAP 只读导入（可选）**：默认关闭；开启后只列出本机 `kimi web` 的会话供你选择一个导入，不向 KAP 发 prompt、不改写 Kimi 会话文件；导入必须 `session/load` 成功回放，失败即回滚。
 - **不改写 Kimi 会话文件**：只读用量接口；线程映射保存在插件自己的目录。
 
 <a id="config"></a>
@@ -167,6 +169,7 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 | `defaultCwd` | `""` | DSH 会话没有 cwd 时的兜底工作目录 |
 | `idleMinutes` | `15` | 空闲多少分钟后回收 ACP 子进程（0 = 不回收） |
 | `usagePollSeconds` | `120` | 用量轮询间隔秒数（0 = 仅手动刷新） |
+| `kapContinuationEnabled` | `false` | 是否允许只读列出/导入本机 `kimi web` 的 KAP 会话；默认关闭 |
 
 环境变量 `KIMI_CODE_HOME` 用于指定 Kimi 账号目录（ACP 子进程与额度查找会使用同一目录）。
 
@@ -175,7 +178,7 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 ## 常见问题
 
 - **为什么不用 `kimi web`（KAP）做主通道？** ACP 是编辑器/agent 与 Kimi 对话的标准协议，支持流式更新、权限审批、会话恢复与模型/模式切换，且按需拉起子进程即可；KAP 适合跨端续聊和只读额度，作为可选能力更合适。
-- **为什么看不到其它 Kimi Code 会话？** 设计如此：这个插件只管理本插件自己的协同线程，避免泄露/误操作其它会话；其它来源的会话请在 Kimi 自己的客户端查看。
+- **为什么看不到其它 Kimi Code 会话？** 默认设计如此：这个插件只管理本插件自己的协同线程，避免泄露/误操作其它会话。v0.5.0 起可在设置里显式开启 `kapContinuationEnabled`，只读列出本机 `kimi web` 的会话并手动选择导入；不开启就不会读取或展示任何其它会话。
 - **额度显示“不可用”怎么办？** 启动一个 `kimi web` 并登录即可；插件不会自动拉起它。
 - **`kimi acp` 启动失败或报 `auth_error`？** 先在终端执行 `kimi login` 并运行 `kimi -p "返回 OK"` 验证账号；若报账号并发/风控限制，按提示联系 Kimi 服务方，插件本身不绕过。
 - **支持多个 Kimi 线程并行吗？** 同一线程内任务串行执行；不同线程各自维护 ACP 子进程，天然隔离。并行是否受账号并发限制取决于 Kimi 侧。
@@ -191,7 +194,7 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 - `default` 模式并非"所有操作必审"：Kimi 对部分安全命令（如 `echo`）可能直接执行，这是 Kimi 自身权限规则，插件不篡改。
 - `edit`/`reject` 后续反馈在回合结束后作为 followup 消息发送，不是同一请求里的附加字段。
 - 不提供旧版 DSH（< 0.4.0-rc.2）的右侧栏降级。
-- 旧版 v0.2.x 的 KAP 会话浏览、自动拉起 `kimi web`、`kimi_approve`/`kimi_reply`/`kimi_sessions` 工具已移除；见 [CHANGELOG](CHANGELOG.md)。
+- 旧版 v0.2.x 的 KAP 会话浏览、自动拉起 `kimi web`、`kimi_approve`/`kimi_reply`/`kimi_sessions` 工具已移除；v0.5.0 的 KAP 导入是默认关闭的显式只读导入，见 [CHANGELOG](CHANGELOG.md)。
 
 <a id="docs"></a>
 
@@ -210,8 +213,8 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 ## 路线图
 
 - **v0.4.0**：ACP 主线、右侧协同面板、五工具、审批卡、显式安全模式、只读用量。
-- **v0.4.1（当前）**：新增 `kimi_followup` 同线程追问工具（`kimi_handoff` 不再暴露 `kind`）；重发版本/执行次数记录；模型/思考/模式切换改为事务式回读并支持部分失败回滚，界面区分实际生效与待生效；工具轨迹支持乱序合并、展开详情、截断标记与预算控制。
-- **v0.5.0**：可选的 KAP 跨端续聊、诊断/自检、安装器。
+- **v0.4.1**：新增 `kimi_followup` 同线程追问工具（`kimi_handoff` 不再暴露 `kind`）；重发版本/执行次数记录；模型/思考/模式切换改为事务式回读并支持部分失败回滚，界面区分实际生效与待生效；工具轨迹支持乱序合并、展开详情、截断标记与预算控制。
+- **v0.5.0（当前）**：诊断与自检（7 项只读检查 + 面板报告）；可选 KAP 跨端会话续接（默认关闭，显式导入，`session/load` 失败回滚）；安装器与并行多会话订阅留待后续。
 - **不做**：在 DSH 主 Agent 中接入 Kimi 主模型；浏览全部 Kimi Code 会话；多账号体系。
 
 <a id="development"></a>

@@ -166,6 +166,20 @@ async function handleRequest(id, method, params) {
         s = { sid: params.sessionId, cwd: params.cwd, mode: 'auto', model: 'k3.2-flash', thinking: 'high', flaked: false, promptCount: 0 }
         sessions.set(params.sessionId, s)
       }
+      if (method === 'session/load' && env.FAKE_LOAD_REPLAY !== '0') {
+        notify('session/update', {
+          sessionId: s.sid,
+          update: { sessionUpdate: 'user_message_chunk', messageId: 'replay-m1', content: { type: 'text', text: 'KAP 里的旧问题' } },
+        })
+        notify('session/update', {
+          sessionId: s.sid,
+          update: { sessionUpdate: 'agent_message_chunk', messageId: 'replay-m2', content: { type: 'text', text: 'KAP 里的旧回答' } },
+        })
+        notify('session/update', {
+          sessionId: s.sid,
+          update: { sessionUpdate: 'tool_call', toolCallId: 'replay-tool-1', title: 'Replayed tool', kind: 'execute', status: 'completed' },
+        })
+      }
       return { configOptions: configOptions(s), modes: modes(s) }
     }
     case 'session/set_mode': {

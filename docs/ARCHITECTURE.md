@@ -1,4 +1,4 @@
-# 架构说明（v0.4.1）
+# 架构说明（v0.5.0）
 
 ## 总览
 
@@ -16,6 +16,7 @@
 │        ├─ threads.js  ~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json 读写  │
 │        ├─ acp.js      spawn `kimi acp`，JSON-RPC over stdio，反向 RPC 处理   │
 │        ├─ usage.js    读取本机运行中 kimi web 的只读 OAuth 接口             │
+│        ├─ kap.js      可选：只读列出/导入本机 kimi web 的 KAP 会话           │
 │        └─ settings.js ~/.dsh/dsh-use-kimi/settings.json                     │
 └──────────────────────────────────────┬─────────────────────────────────────┘
                                        │ stdio JSON-RPC (ACP)
@@ -36,6 +37,7 @@
 | `lib/threads.js` | 线程/任务持久化与纯函数视图（`persist`、`startAttempt`、`applySessionUpdate` 等） | 文件按 `dshSessionId` 分文件；原子写（临时文件 + rename）；保留最近若干线程/任务 |
 | `lib/settings.js` | 设置规范化、读取/保存/局部更新 | `ACP_MODES`/`THINKING_LEVELS` 白名单；旧 KAP 键忽略；`DSH_USE_KIMI_HOME` 覆盖根目录；旧位置回退 |
 | `lib/usage.js` | 只读额度查询与轮询缓存 | 不写 token、不拉起 `kimi web`；不可用时 `available:false` + reason；stale 标记 |
+| `lib/kap.js` | 可选的 KAP 会话只读访问 | 仅在 `kapContinuationEnabled` 时发现本机实例并读 token；`sessions/list`、`sessions/get`；绝不向 KAP 发 prompt、不自动拉起 `kimi web` |
 | `lib/routes.js` | `/kimi/api/*` 请求解析、JSON 响应、Origin 校验、路由分发 | 前缀 `register({kind:'prefix', path:'/kimi/api'})`；SSE 订阅集合 |
 | `lib/tools.js` | 六个工具定义（参数 schema、输出渲染、执行） | 一律 `exec.agent.id` 绑定会话；`kimi_followup` 在同一线程/ACP 会话内追加且不能覆盖配置；无审批工具 |
 | `client.js` | 右侧栏 tab 与面板 UI | 无 JSX/构建：`React.createElement` + 模板 CSS；`location.hash` 无关；监听 SSE 刷新任务卡 |

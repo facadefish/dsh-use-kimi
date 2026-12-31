@@ -349,7 +349,7 @@ test('S5: reviewer tab row is an independent static seam and separate from threa
   assert.match(clientSource, /className: `duk-reviewer-tab \$\{activeReviewer === r\.id \? 'active' : ''\}`/)
   assert.match(clientSource, /setActiveReviewer\(r\.id\)/)
   const ret = clientSource.slice(clientSource.lastIndexOf('return h(\'div\', { className: \'duk-root\' }'))
-  assert.match(ret, /head,\s*settingsPanel,\s*h\(UsageStrip,[\s\S]*?\),\s*reviewerRow,\s*threadRow,\s*configRow,/)
+  assert.match(ret, /head,\s*settingsPanel,\s*h\(UsageStrip,[\s\S]*?\),\s*reviewerRow,\s*threadRow,\s*(?:replayBar,\s*)?configRow,/)
   // no reviewer label inside the config row anymore
   const configRowStart = clientSource.indexOf('const configRow = activeThread')
   const configRowEnd = clientSource.indexOf('const reviewerRow =')
