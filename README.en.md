@@ -93,15 +93,15 @@ That creates three daily annoyances:
 1. DSH sidebar → **Plugins** → **Add plugin** → pick this directory.
 2. Confirm **Kimi Workbench / dsh-use-kimi** appears and is enabled.
 
-**Option C — install from npm (no clone)**
+**Option C — install from the GitHub Release (no clone)**
 
 1. Add the package to your DSH profile (`web` by default — use your own):
    ```bash
-   dsh plugin --profile web add dsh-use-kimi
+   dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.2.4/dsh-use-kimi-0.2.4.tgz
    ```
 2. Restart DSH, or confirm **Kimi Workbench / dsh-use-kimi** is enabled in the plugin manager.
 
-> You can also open **Plugins → Discover** in DSH and install `dsh-use-kimi` with one click once the marketplace entry is live.
+> You can also open **Plugins → Discover** in DSH and install `dsh-use-kimi` with one click (the catalog entry points at the current Release tarball).
 
 No restart needed. A **Workbench** entry shows up under the sidebar's global panels.
 
@@ -239,7 +239,7 @@ No. It only talks to your local KAP service — no telemetry, no external report
 
 - [x] v0.1 — discovery, session list, live timeline, approvals, usage, six tools
 - [x] v0.2 — P0 trust fixes, search/pagination, load earlier turns, first-load states, read-only offline snapshot
-- [x] v0.2.1 — terminology unified, settings directory migrated, published to npm and the DSH plugin marketplace
+- [x] v0.2.1 — terminology unified, settings directory migrated, published via GitHub Release and the DSH plugin marketplace
 - [ ] Parallel multi-session subscriptions (blocked on KAP frame session ids)
 - [ ] Attachment and image previews
 

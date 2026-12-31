@@ -93,15 +93,15 @@ DSH 和 Kimi Code 原本是两条互相看不见的流水线：一边是你在�
 1. DSH 侧栏 → **插件** → **添加插件** → 选择本目录。
 2. 确认列表出现 **Kimi 协同台 / dsh-use-kimi**，状态为启用。
 
-**方式 C：从 npm 安装（不用克隆）**
+**方式 C：从 GitHub Release 安装（不用克隆）**
 
 1. 在 DSH 的 profile 里加包（profile 名默认 `web`，按你自己的改）：
    ```bash
-   dsh plugin --profile web add dsh-use-kimi
+   dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.2.4/dsh-use-kimi-0.2.4.tgz
    ```
 2. 重启 DSH，或在插件管理器里确认 **Kimi 协同台 / dsh-use-kimi** 已启用。
 
-> 也可以打开 DSH 的 **插件 → 发现**，搜 `dsh-use-kimi` 一键安装——市场条目审核通过后可见。
+> 也可以打开 DSH 的 **插件 → 发现**，搜 `dsh-use-kimi` 一键安装（目录条目指向最新的 Release 包）。
 
 安装后无需重启，侧栏「全局面板」会出现 **协同台** 入口。
 
@@ -239,7 +239,7 @@ DSH：→ kimi_status / 时间线里看到结果
 
 - [x] v0.1：连接发现、会话列表、实时时间线、审批卡、额度、六个工具
 - [x] v0.2：P0 可信度修复、搜索/分页、加载更早回合、首屏三态、断连只读快照
-- [x] v0.2.1：文档与命名统一、设置目录迁移、发布到 npm 与 DSH 插件市场
+- [x] v0.2.1：文档与命名统一、设置目录迁移、发布到 GitHub Release 与 DSH 插件市场
 - [ ] 多会话并行订阅（等 KAP 帧携带会话 id）
 - [ ] 附件与图片预览
 

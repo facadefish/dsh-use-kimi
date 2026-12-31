@@ -21,6 +21,7 @@ DSH 0.4 兼容性版本。
 ### 工程
 
 - 新增零依赖 `node:test` 测试，覆盖上述回归与额度窗口纯函数；`npm test` 可直接运行。
+- README 安装方式更正：方式 C 改为从 GitHub Release 安装（`dsh plugin --profile web add <v0.2.4 tarball>`）；本包未发布到 npm，旧文案中的 `add dsh-use-kimi` 会 404。
 
 ## 0.2.3 — 2026-12-15
 
