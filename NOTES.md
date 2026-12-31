@@ -9,8 +9,8 @@
 
 ## 当前状态（0.4.0）
 
-- 仓库：`C:\Users\xushe\Documents\CCprojects\dsh-kimi-bridge`，上一发布点 `f7569ce`（v0.2.4）；当前 `main` 本地提交 `b4c44cb`（v0.4.0，未 tag / 未 push）。
-- 实现文件：`index.js`、`client.js`、`lib/{acp,manager,routes,settings,threads,tools,usage}.js`、`tests/{fake-kimi.cmd,fake-kimi.mjs,manager.test.mjs,manifest.test.mjs,plugin-smoke.test.mjs}`；删除旧 `lib/{hub,kap,ws}.js` 与 `test/`。
+- 仓库：`C:\Users\xushe\Documents\CCprojects\dsh-kimi-bridge`，上一发布点 `f7569ce`（v0.2.4）；当前 `main` 本地提交链 `b4c44cb`（v0.4.0）→ `70373a1`（首轮复审修复）→ `e2de79a`（二轮复审修复）→ `fb56631`（每次 SSE 连接前清 token、stop 时先 cancel/close 再结束子进程；未 tag / 未 push）。
+- 实现文件：`index.js`、`client.js`、`lib/{acp,manager,routes,settings,threads,tools,usage}.js`、`tests/{fake-kimi.cmd,fake-kimi.mjs,manager.test.mjs,manifest.test.mjs,plugin-smoke.test.mjs,client-contract.test.mjs}`；删除旧 `lib/{hub,kap,ws}.js` 与 `test/`。
 - 测试：`npm test` 28/28 通过（2026-12-31 18:49）。新增覆盖：SSE 会话隔离与面板 token、无 Origin / 无 token 审批被拒、模型侧审批字段剥离、模型传 `mode` 被拒、`session/load`/`resume` 回放与后台/迟到更新隔离（后台消息在下一任务启动后继续分片仍归后台）、客户端过期响应丢弃（源码契约）、`stop()` 先 cancel/close 再结束子进程、初始化失败子进程清理、`usagePollSeconds: 0` 启动不自动查询、用量压力档/建议字段。测试覆盖见 `docs/COMPATIBILITY.md`。
 - 已做隔离 profile 安装验证：临时 `DSH_HOME` 下 `dsh plugin --profile verify add link:...dsh-kimi-bridge` 安装 `dsh-use-kimi 0.4.0` 成功，`dsh --profile verify --dump-config` 解析到 `dsh-use-kimi` 条目（临时目录已清理）；未启动真实 Web 界面验证。
 - 文档：`README.md`、`README.en.md`、`docs/{DETAIL,ARCHITECTURE,COMPATIBILITY}.md`、`docs/GUIDE.html` 已按 v0.4.0 重写；`CHANGELOG.md` 增加 0.4.0 条目。按复审删除过时的 `screenshots.json` 与旧 KAP 截图 `docs/images/panel.png`；`lib/acp.js` 的 `resolveKimiBin` 已实现 README 承诺的 `KIMI_CODE_HOME/bin` 查找；`lib/usage.js` 现在产出 `pressure` / `suggestion` 字段并在面板用量条显示压力档。
