@@ -40,7 +40,7 @@ This plugin brings that loop into DSH:
 - **See everything**: the right panel lists each task as “sent content → Kimi progress → returned result”, expandable, copyable, editable and re-sendable.
 - **Controlled approvals**: when Kimi requests permission under its own rules, the approval card appears only in the sidebar; no approval tool is exposed to the model.
 - **Quota visibility**: the usage strip shows 5-hour/7-day used ratios, reset times and pressure; offline it says unavailable instead of faking data.
-- **No browsing of all Kimi sessions**: only this plugin's own collaboration threads are kept and shown.
+- **No browsing of all Kimi sessions**: only this plugin's own collaboration threads are kept and shown; no model tool or general session browser lists or reads other Kimi Code sessions. With `kapContinuationEnabled` explicitly on, only the local `kimi web` session picker lists them read-only for manual import.
 
 <a id="features"></a>
 

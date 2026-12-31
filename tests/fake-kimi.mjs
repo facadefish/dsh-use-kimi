@@ -238,6 +238,23 @@ async function handleRequest(id, method, params) {
             },
           })
         }
+        if (env.FAKE_LOAD_BOUNDARY_REPLAY === '1') {
+          // 400 maximal tool rows: each item stays within its own field caps but the
+          // serialized list lands just past the 200000-byte payload cap (metadata included).
+          for (let i = 0; i < 400; i += 1) {
+            const n = String(i).padStart(3, '0')
+            notify('session/update', {
+              sessionId: s.sid,
+              update: {
+                sessionUpdate: 'tool_call',
+                toolCallId: `${n}${'i'.repeat(197)}`,
+                title: `${n}${'t'.repeat(197)}`,
+                kind: 'execute'.padEnd(64, 'k'),
+                status: 'completed'.padEnd(32, 's'),
+              },
+            })
+          }
+        }
         notify('session/update', {
           sessionId: s.sid,
           update: { sessionUpdate: 'user_message_chunk', messageId: 'replay-m1', content: { type: 'text', text: 'KAP 里的旧问题' } },

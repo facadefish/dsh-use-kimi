@@ -36,7 +36,7 @@ function writeInstance(kimiHome, port) {
   }))
 }
 
-async function startKap() {
+async function startKap(account = { nickname: 'tester', userLevelName: 'pro', region: 'CN' }) {
   const seen = []
   const server = http.createServer((req, res) => {
     seen.push(req.url)
@@ -51,7 +51,7 @@ async function startKap() {
     }
     if (req.url === '/api/v1/oauth/userinfo') {
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ code: 0, data: { userInfo: { nickname: 'tester', userLevelName: 'pro', region: 'CN' } } }))
+      res.end(JSON.stringify({ code: 0, data: { userInfo: account } }))
       return
     }
     res.statusCode = 404
@@ -250,6 +250,34 @@ test('selfcheck: JSON-only token material is redacted even without an Authorizat
   } finally {
     delete process.env.FAKE_VERSION_JSON_TOKEN
     delete process.env.FAKE_INIT_JSON_ONLY
+    process.env.KIMI_CODE_HOME = oldHome
+    process.env.DSH_USE_KIMI_HOME = oldDshHome
+  }
+})
+
+test('selfcheck: facts payloads are recursively redacted when a successful response carries a token', async () => {
+  const oldHome = process.env.KIMI_CODE_HOME
+  const oldDshHome = process.env.DSH_USE_KIMI_HOME
+  const kimiHome = makeKimiHome('kimi-facts')
+  process.env.KIMI_CODE_HOME = kimiHome
+  process.env.DSH_USE_KIMI_HOME = path.join(root, 'dsh-facts')
+  fs.writeFileSync(path.join(kimiHome, 'server.token'), 'facts-server-token')
+  const kap = await startKap({ nickname: 'token=kap-facts-secret', userLevelName: 'pro', region: 'CN' })
+  writeInstance(kimiHome, kap.port)
+  try {
+    const report = await runSelfcheck({
+      settings: { kimiBin: fakeKimi, defaultCwd: work },
+      ctx: { get: (key) => (key === 'profileContext' ? { name: 'web', dir: work, runtimeVersion: '0.4.0-rc.2' } : undefined) },
+      timeouts: { version: 3000, acpInit: 5000, kap: 2000 },
+    })
+    const kapLogin = report.checks.find((c) => c.id === 'kapLogin')
+    assert.equal(kapLogin.status, 'ok')
+    assert.ok(!JSON.stringify(kapLogin.summary).includes('kap-facts-secret'), 'summary must be redacted')
+    assert.equal(kapLogin.facts.account.nickname, 'token=[redacted]', 'facts must be redacted too')
+    const json = JSON.stringify(report)
+    assert.ok(!json.includes('kap-facts-secret'), 'token must not survive in facts or the full report')
+  } finally {
+    kap.server.close()
     process.env.KIMI_CODE_HOME = oldHome
     process.env.DSH_USE_KIMI_HOME = oldDshHome
   }

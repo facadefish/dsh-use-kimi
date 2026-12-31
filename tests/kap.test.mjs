@@ -191,7 +191,7 @@ test('huge replay chunks stay bounded in the read-only replay payload', async ()
       assert.ok(String(item.text || '').length <= 60000, 'each replay item must be bounded')
       if (item.title) assert.ok(String(item.title).length <= 4000, 'tool titles must be bounded')
     }
-    assert.ok(JSON.stringify(replay).length <= 200000, 'replay payload must stay bounded')
+    assert.ok(Buffer.byteLength(JSON.stringify(replay), 'utf8') <= 200000, 'replay payload must stay bounded')
     assert.equal(replay.truncated, true)
     await mgr.stop()
   } finally {
@@ -206,7 +206,7 @@ test('replay metadata cannot bypass the serialized payload cap', async () => {
     mgr.usage.stop()
     const result = await mgr.importKapThread('sess-big-id', { kapSessionId: 'session_kap_big_id' })
     const replay = mgr.getThreadReplay('sess-big-id', result.thread.id)
-    assert.ok(JSON.stringify(replay).length <= 200000, 'replay payload must stay under the serialized cap')
+    assert.ok(Buffer.byteLength(JSON.stringify(replay), 'utf8') <= 200000, 'replay payload must stay under the serialized cap')
     for (const item of replay.items) {
       assert.ok(String(item.messageId || '').length <= 200, 'messageId must be bounded')
     }
@@ -223,13 +223,31 @@ test('a flood of long replay ids is trimmed and marked truncated', async () => {
     mgr.usage.stop()
     const result = await mgr.importKapThread('sess-id-flood', { kapSessionId: 'session_kap_id_flood' })
     const replay = mgr.getThreadReplay('sess-id-flood', result.thread.id)
-    assert.ok(JSON.stringify(replay).length <= 200000, 'replay payload must stay under the serialized cap')
+    assert.ok(Buffer.byteLength(JSON.stringify(replay), 'utf8') <= 200000, 'replay payload must stay under the serialized cap')
     assert.ok(replay.items.length <= 400, 'replay item count must stay bounded')
     assert.equal(replay.truncated, true)
     for (const item of replay.items) assert.ok(String(item.messageId || '').length <= 200)
     await mgr.stop()
   } finally {
     delete process.env.FAKE_LOAD_MESSAGE_ID_FLOOD
+  }
+})
+
+test('replay at the item boundary stays within the cap once metadata is included', async () => {
+  process.env.FAKE_LOAD_BOUNDARY_REPLAY = '1'
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const result = await mgr.importKapThread('sess-boundary', { kapSessionId: 'session_kap_boundary' })
+    const replay = mgr.getThreadReplay('sess-boundary', result.thread.id)
+    const bytes = Buffer.byteLength(JSON.stringify(replay), 'utf8')
+    assert.ok(bytes <= 200000, `full replay payload must stay <= 200000 bytes, got ${bytes}`)
+    assert.ok(bytes > 190000, `test should exercise the boundary, got ${bytes}`)
+    assert.equal(replay.truncated, true)
+    assert.ok(replay.items.length <= 400)
+    await mgr.stop()
+  } finally {
+    delete process.env.FAKE_LOAD_BOUNDARY_REPLAY
   }
 })
 
