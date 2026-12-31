@@ -183,7 +183,11 @@ window.__ModuleLoader__.load({
     function apiGet(path) {
       return fetch(`/kimi/api${path}`, { headers: { accept: 'application/json' }, cache: 'no-store' }).then(async (res) => {
         const data = await res.json().catch(() => ({}))
-        if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`)
+        if (!res.ok || data.ok === false) {
+          const err = new Error(data.error || `HTTP ${res.status}`)
+          if (data.details && typeof data.details === 'object') err.details = data.details
+          throw err
+        }
         return data
       })
     }
@@ -197,7 +201,12 @@ window.__ModuleLoader__.load({
         body: JSON.stringify(body || {}),
       }).then(async (res) => {
         const data = await res.json().catch(() => ({}))
-        if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`)
+        if (!res.ok || data.ok === false) {
+          const err = new Error(data.error || `HTTP ${res.status}`)
+          // Structured config failures carry expected/actual/rollback for the panel hint.
+          if (data.details && typeof data.details === 'object') err.details = data.details
+          throw err
+        }
         return data
       })
     }
@@ -215,6 +224,15 @@ window.__ModuleLoader__.load({
       if (Number.isNaN(d.getTime())) return String(iso)
       const p = (n) => String(n).padStart(2, '0')
       return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+    }
+
+    function safeStringify(value) {
+      try {
+        const s = JSON.stringify(value, null, 2)
+        return s === undefined ? '' : s
+      } catch {
+        return String(value)
+      }
     }
 
     function fmtDuration(startIso, endIso, nowMs) {
@@ -347,6 +365,12 @@ window.__ModuleLoader__.load({
 .duk-tools { display: flex; flex-direction: column; gap: 3px; }
 .duk-tool { display: flex; align-items: center; gap: 6px; font-size: 11px; }
 .duk-tool-status { font-size: 10px; color: var(--dsw-alias-label-secondary, #999); }
+.duk-tool-wrap { display: flex; flex-direction: column; gap: 3px; }
+.duk-tool-head { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.duk-tool-detail { margin: 0; padding: 6px 8px; font-size: 11px; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+.duk-config-hint { font-size: 11px; color: var(--dsw-alias-label-secondary, #999); padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.04); white-space: pre-wrap; }
+.duk-config-hint.err { color: #ff8a80; background: rgba(255,80,80,0.12); }
+.duk-tag { font-size: 10px; padding: 1px 5px; border-radius: 999px; border: 1px solid currentColor; opacity: 0.85; }
 .duk-perm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .duk-error { color: var(--dsw-alias-state-error-primary, #e55353); white-space: pre-wrap; word-break: break-word; font-size: 11px; }
 .duk-composer { border-top: 1px solid var(--dsw-alias-border-l1, #333); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
@@ -447,6 +471,34 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** One tool call row with an expandable input/output/location detail (v0.4.1 rich trace). */
+    function ToolRow(props) {
+      const { tool, tt, onCopy } = props
+      const [open, setOpen] = useState(false)
+      const input = tool.rawInputText || (tool.rawInput !== undefined && tool.rawInput !== null ? safeStringify(tool.rawInput) : '')
+      const output = tool.contentText || ''
+      const locations = Array.isArray(tool.locations)
+        ? tool.locations.map((l) => (l && (l.path || l.uri) ? (l.path || l.uri) : '')).filter(Boolean)
+        : []
+      const parts = []
+      if (input) parts.push(`${tt('label.tool.input', '输入')}${tool.rawInputTruncated ? tt('label.truncated', '（已截断）') : ''}\n${input}`)
+      if (output) parts.push(`${tt('label.tool.output', '输出')}${tool.truncated ? tt('label.truncated', '（已截断）') : ''}\n${output}`)
+      if (locations.length) parts.push(`${tt('label.tool.locations', '位置')}\n${locations.join('\n')}`)
+      const detail = parts.join('\n\n')
+      const hasDetail = Boolean(detail)
+      const status = tool.status || ''
+      return h('div', { className: 'duk-tool-wrap' },
+        h('div', { className: 'duk-tool-head' },
+          h(Dot, { status: status === 'completed' ? 'completed' : status === 'failed' ? 'failed' : status === 'in_progress' ? 'running' : 'queued' }),
+          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, tool.title || tool.kind || 'tool'),
+          status ? h('span', { className: 'duk-tool-status' }, status) : null,
+          hasDetail ? h('button', { className: 'duk-linkbtn', onClick: () => setOpen((v) => !v) }, open ? tt('btn.collapse', '收起') : tt('btn.detail', '详情')) : null,
+          hasDetail ? h('button', { className: 'duk-linkbtn', onClick: () => onCopy(detail) }, tt('btn.copy', '复制')) : null,
+        ),
+        open && hasDetail ? h('pre', { className: 'duk-pre duk-tool-detail' }, detail) : null,
+      )
+    }
+
     function TaskCard(props) {
       const { task, now, tt, busy, copiedId, onCancel, onRetry, onResend, onResolvePermission, onCopy } = props
       const [openPrompt, setOpenPrompt] = useState(false)
@@ -467,6 +519,8 @@ window.__ModuleLoader__.load({
           h(Dot, { status }),
           h('span', { className: 'duk-card-title', title: task.title || '' }, `#${task.seq} ${task.title || ''}`),
           h('span', { className: `duk-pill ${status}` }, tt(`status.${status}`, status)),
+          task.revision > 1 ? h('span', { className: 'duk-muted duk-tag', title: `原任务 ${task.rootTaskId || ''}` }, `${tt('label.resendRevision', '重发')} v${task.revision}`) : null,
+          task.attempt > 1 ? h('span', { className: 'duk-muted duk-tag' }, `${tt('label.attemptPrefix', '第')} ${task.attempt} ${tt('label.attemptSuffix', '次执行')}`) : null,
           active && task.startedAt ? h('span', { className: 'duk-muted' }, fmtDuration(task.startedAt, task.endedAt, now)) : null,
           task.endedAt ? h('span', { className: 'duk-muted', title: task.endedAt }, fmtClock(task.endedAt)) : null,
           h('span', { className: 'duk-muted' }, sourceLabel),
@@ -517,12 +571,7 @@ window.__ModuleLoader__.load({
               ),
               openTools
                 ? h('div', { className: 'duk-tools' },
-                    tools.map((tool, i) => h('div', { key: tool.toolCallId || i, className: 'duk-tool' },
-                      h(Dot, { status: tool.status === 'completed' ? 'completed' : tool.status === 'failed' ? 'failed' : tool.status === 'in_progress' ? 'running' : 'queued' }),
-                      h('span', null, tool.title || tool.kind || 'tool'),
-                      h('span', { className: 'duk-tool-status' }, tool.status || ''),
-                      tool.contentText ? h('button', { className: 'duk-linkbtn', onClick: () => onCopy(tool.contentText), title: tool.contentText.slice(0, 120) }, '内容') : null,
-                    )),
+                    tools.map((tool, i) => h(ToolRow, { key: tool.toolCallId || i, tool, tt, onCopy })),
                   )
                 : null,
             )
@@ -586,6 +635,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = useState('')
       const [copiedId, setCopiedId] = useState(null)
       const [settingsDraft, setSettingsDraft] = useState(null)
+      const [configHint, setConfigHint] = useState(null)
       const listRef = useRef(null)
       const stickRef = useRef(true)
       const toastTimer = useRef(null)
@@ -825,6 +875,7 @@ window.__ModuleLoader__.load({
       }), [run, sid, applyStateResponse])
 
       const doSelectThread = useCallback((id) => run('thread', async () => {
+        setConfigHint(null)
         const data = await apiPost(`/threads/${encodeURIComponent(id)}/select`, { sessionId: sid })
         applyStateResponse(data, sid)
       }), [run, sid, applyStateResponse])
@@ -840,9 +891,24 @@ window.__ModuleLoader__.load({
 
       const doConfig = useCallback((patch) => run('config', async () => {
         if (!activeThread) return
-        const data = await apiPost(`/threads/${encodeURIComponent(activeThread.id)}/config`, { sessionId: sid, ...patch })
-        applyStateResponse(data, sid)
-      }), [run, activeThread, sid, applyStateResponse])
+        setConfigHint(null)
+        try {
+          const data = await apiPost(`/threads/${encodeURIComponent(activeThread.id)}/config`, { sessionId: sid, ...patch })
+          applyStateResponse(data, sid)
+        } catch (err) {
+          const d = err && err.details
+          if (d && d.kind === 'config') {
+            const fmt = (v) => `model=${(v && v.model) || '（默认）'}, thinking=${(v && v.thinking) || '（默认）'}, mode=${(v && v.mode) || '未知'}`
+            const rollback = d.rollback
+              ? (d.rollback.attempted ? (d.rollback.ok ? '已恢复到切换前的实际值' : `恢复失败：${d.rollback.error || '未知原因'}`) : '未改动任何实际配置')
+              : ''
+            setConfigHint({ err: true, text: `${tt('label.config.failed', '切换失败')}：${err.message}\n${tt('label.config.expected', '期望')}：${fmt(d.expected)}\n${tt('label.config.actual', '实际')}：${fmt(d.actual)}\n${tt('label.config.rollback', '回滚')}：${rollback}` })
+          } else {
+            setConfigHint({ err: true, text: `${tt('label.config.failed', '切换失败')}：${err && err.message ? err.message : err}` })
+          }
+          throw err
+        }
+      }), [run, activeThread, sid, applyStateResponse, tt])
 
       const doSend = useCallback(() => {
         const prompt = draft.trim()
@@ -951,9 +1017,31 @@ window.__ModuleLoader__.load({
       const modeChoices = modeOpt && Array.isArray(modeOpt.options) && modeOpt.options.length
         ? modeOpt.options.map((o) => ({ value: o.value, label: o.name || o.value }))
         : modes.map((v) => ({ value: v, label: tt(`label.mode.${v}`, v) }))
-      const curModel = (activeThread && activeThread.config && activeThread.config.model) || (modelOpt && modelOpt.currentValue) || ''
-      const curThinking = (activeThread && activeThread.config && activeThread.config.thinking) || (thinkingOpt && thinkingOpt.currentValue) || ''
-      const curMode = (activeThread && activeThread.config && activeThread.config.mode) || (modeOpt && modeOpt.currentValue) || settings.defaultMode || 'default'
+      // v0.4.1 config semantics: `thread.config` is the user's DESIRED value; the ACP
+      // configOptions/modes currentValue is the ACTUAL value Kimi reported. Show both so a
+      // value queued for "next task" is never mistaken for one already in effect.
+      const actualConfig = {
+        model: (modelOpt && modelOpt.currentValue) || '',
+        thinking: (thinkingOpt && thinkingOpt.currentValue) || '',
+        mode: ((activeThread && activeThread.modes && activeThread.modes.currentModeId) || (modeOpt && modeOpt.currentValue) || '') || '',
+      }
+      const desiredConfig = {
+        model: (activeThread && activeThread.config && activeThread.config.model) || '',
+        thinking: (activeThread && activeThread.config && activeThread.config.thinking) || '',
+        mode: (activeThread && activeThread.config && activeThread.config.mode) || settings.defaultMode || 'default',
+      }
+      const curModel = desiredConfig.model
+      const curThinking = desiredConfig.thinking
+      const curMode = desiredConfig.mode || actualConfig.mode || 'default'
+      const acpOnline = Boolean(activeThread && activeThread.acpSessionId)
+      const pendingBits = []
+      if (activeThread) {
+        if (desiredConfig.model && desiredConfig.model !== actualConfig.model) pendingBits.push(`model=${desiredConfig.model}`)
+        if (desiredConfig.thinking && desiredConfig.thinking !== actualConfig.thinking) pendingBits.push(`thinking=${desiredConfig.thinking}`)
+        if (desiredConfig.mode && actualConfig.mode && desiredConfig.mode !== actualConfig.mode) pendingBits.push(`mode=${desiredConfig.mode}`)
+      }
+      const actualText = `实际生效：model=${actualConfig.model || (acpOnline ? '—' : '未连接')} · thinking=${actualConfig.thinking || (acpOnline ? '—' : '未连接')} · mode=${actualConfig.mode || (acpOnline ? '未知' : '未连接')}`
+      const pendingText = pendingBits.length ? `待生效（下一次任务应用）：${pendingBits.join(' · ')}` : ''
 
       const onModeChange = (value) => {
         if ((value === 'auto' || value === 'yolo') && typeof window !== 'undefined' && !window.confirm(tt('label.warning.auto', '确定切换？'))) return
@@ -1029,8 +1117,12 @@ window.__ModuleLoader__.load({
             h('select', { className: 'duk-select', value: curMode, disabled: Boolean(busy), onChange: (e) => onModeChange(e.target.value), title: 'mode' },
               modeChoices.map((o) => h('option', { key: o.value, value: o.value }, o.label))),
             h('span', { className: 'duk-muted' }, activeThread.acpSessionId ? '已接 Kimi 会话' : '未接 Kimi 会话'),
+            h('span', { className: 'duk-muted duk-tag', title: '当前版本为单评审者：每个线程绑定一个 Kimi Code ACP 会话；多评审者不在本阶段范围。' }, '评审者：Kimi Code（单评审者）'),
             h('span', { className: 'duk-spacer' }),
             h('button', { className: 'duk-btn duk-danger', disabled: Boolean(busy), onClick: () => doDeleteThread(activeThread.id) }, tt('btn.delete', '删除线程')),
+            h('div', { style: { flexBasis: '100%' }, className: 'duk-muted' }, actualText),
+            pendingText ? h('div', { style: { flexBasis: '100%' }, className: 'duk-muted' }, pendingText) : null,
+            configHint ? h('div', { style: { flexBasis: '100%' }, className: `duk-config-hint ${configHint.err ? 'err' : ''}` }, configHint.text) : null,
           )
         : null
 
@@ -1092,9 +1184,7 @@ window.__ModuleLoader__.load({
             ),
             background.thinkingText ? h('pre', { className: 'duk-pre' }, background.thinkingText) : null,
             bgTools.length
-              ? h('div', { className: 'duk-tools' }, bgTools.map((tool, i) => h('div', { key: tool.toolCallId || i, className: 'duk-tool' },
-                  h('span', null, tool.title || tool.kind || 'tool'),
-                  h('span', { className: 'duk-tool-status' }, tool.status || ''))))
+              ? h('div', { className: 'duk-tools' }, bgTools.map((tool, i) => h(ToolRow, { key: tool.toolCallId || i, tool, tt, onCopy: doCopy })))
               : null,
             background.resultText ? h('pre', { className: 'duk-pre result' }, background.resultText) : null,
           )

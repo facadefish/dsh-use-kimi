@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Kimi 协同台 · 使用说明书（v0.4.0）</title>
+<title>Kimi 协同台 · 使用说明书（v0.4.1）</title>
 <style>
   :root { --ink:#1c2330; --muted:#5b6777; --line:#d7dde7; --bg:#f6f8fb; --card:#fff; --brand:#2f6fed; --brand-soft:#eaf1ff; --ok:#1e7a4c; --ok-soft:#e9f7ef; --warn:#b7791f; --warn-soft:#fff7e6; --code:#f0f3f8; }
   * { box-sizing:border-box; }
@@ -42,7 +42,7 @@
 <body>
 <main>
   <h1>Kimi 协同台 · 使用说明书</h1>
-  <p class="sub">适用于 dsh-use-kimi v0.4.0（ACP 主线）。把 Kimi Code 当副评审，派活、看过程、批权限、看额度都在 DSH 右侧栏。</p>
+  <p class="sub">适用于 dsh-use-kimi v0.4.1（ACP 主线）。把 Kimi Code 当副评审，派活、看过程、批权限、看额度都在 DSH 右侧栏。</p>
 
   <div class="card analogy">
     <b>生活类比：</b>DSH 是项目经理，Kimi 是外部审图专家。你把图纸（方案/成果）装进"送审袋"（<code>kimi_handoff</code>）交给专家，专家在自己的办公室（独立的 Kimi 会话）里审；你想知道专家看到了什么、改到哪一步、最后结论是什么，就打开右侧的"协同窗口"看清单。专家要动你的文件时得举手请示，只有你在窗口里点"允许"才算数，项目经理本身没有批准权。
@@ -55,7 +55,7 @@
       <ul>
         <li>把任务交给 Kimi 评审/验收的通道（ACP，即 <code>kimi acp</code> 子进程）</li>
         <li>右侧"协同清单"：交出的内容、Kimi 进度、返回结果、审批卡</li>
-        <li>侧栏直接输入追问、编辑后重发、切模型/思考/模式</li>
+        <li>侧栏直接输入追问、编辑后重发、切模型/思考/模式（即时生效或待生效都有提示）、展开工具轨迹详情并复制</li>
         <li>只读查看额度、5 小时/7 天已用、重置时间</li>
       </ul>
     </div>
@@ -77,7 +77,7 @@
     <li>确认 DSH 版本 ≥ 0.4.0-rc.2，且能打开 Web 界面（默认 <code>http://127.0.0.1:3080</code>）。</li>
     <li>安装插件（三选一）：
       <ul>
-        <li>GitHub Release：<code>dsh plugin --profile web add &lt;v0.4.0 tarball 地址&gt;</code></li>
+        <li>GitHub Release：<code>dsh plugin --profile web add &lt;v0.4.1 tarball 地址&gt;</code></li>
         <li>本地源码目录：<code>dsh plugin --profile web add .</code></li>
         <li>DSH 界面「插件 → 发现/本地目录」安装</li>
       </ul>
@@ -110,23 +110,25 @@
     <div class="input">继续和 Kimi 说点什么…（Ctrl+Enter 发送）</div>
   </div>
 
-  <h2>四、五个工具（给 DSH 主 Agent 用）</h2>
+  <h2>四、六个工具（给 DSH 主 Agent 用）</h2>
   <table>
     <tr><th>工具</th><th>什么时候用</th><th>说明</th></tr>
-    <tr><td><code>kimi_handoff</code></td><td>把方案/成果交给 Kimi 评审或验收</td><td>默认立刻返回任务 id；可传 <code>wait</code> 秒原地等；可传 <code>kind:"followup"</code> 同线程追问</td></tr>
-    <tr><td><code>kimi_status</code></td><td>随时看任务到哪一步了</td><td>不阻塞；不传 <code>taskId</code> 列最近任务</td></tr>
+    <tr><td><code>kimi_handoff</code></td><td>把方案/成果交给 Kimi 评审或验收</td><td>默认立刻返回任务 id；可传 <code>wait</code> 秒原地等；不再接受 <code>kind</code>（追问用 <code>kimi_followup</code>）</td></tr>
+    <tr><td><code>kimi_followup</code></td><td>在同一线程继续追问 / 补充评审</td><td>保留 Kimi 上下文；只允许当前 DSH 会话自己的线程；忙碌时如实返回 <code>queued</code> 与 <code>busy</code></td></tr>
+    <tr><td><code>kimi_status</code></td><td>随时看任务到哪一步了</td><td>不阻塞；不传 <code>taskId</code> 列当前线程全部任务摘要（含 <code>attempt</code>/<code>revision</code>/<code>resendOf</code>）</td></tr>
     <tr><td><code>kimi_wait</code></td><td>需要等结果再继续</td><td>超时如实说"仍在等待"，不是失败也不是成功</td></tr>
     <tr><td><code>kimi_cancel</code></td><td>发现方向错了要停</td><td>只停当前回合，不杀进程、不删线程</td></tr>
     <tr><td><code>kimi_usage</code></td><td>查额度</td><td>只读；离线显示不可用</td></tr>
   </table>
   <p class="sub">主 Agent 没有 <code>kimi_approve</code> 之类的工具——这是有意设计。</p>
+  <p class="sub">面板里切换模型/思考/模式：Kimi 会话在线且空闲时立即调用 <code>session/set_config_option</code> 并逐项回读，未知模型会被拒绝，部分失败自动回滚并显示「期望 → 实际 → 是否已回滚」；会话忙碌或离线时只保存期望值，在下一个任务启动时生效，面板分别显示「实际生效」与「待生效（下一次任务应用）」。</p>
 
   <h2>五、审批与模式：谁说了算</h2>
   <ul>
     <li><b>默认模式 <code>default</code>（手动审批）</b>：插件每次建立/恢复 Kimi 会话后都会显式设成 <code>default</code> 并回读校验；读回不一致就拒绝发任务（宁可失败也不在未知模式下跑）。</li>
     <li><b><code>auto</code> / <code>yolo</code></b>：可能自动放行更多操作，只有你在面板里明确选择才生效，面板会提示风险。</li>
     <li><b>注意</b>：<code>default</code> 不等于"每条命令都先问"。Kimi 对部分安全命令（如 <code>echo</code>）可能直接执行；对写文件等会发审批请求。这是 Kimi 自己的权限规则。</li>
-    <li><b>审批卡字段</b>：标题、命令/文件改动、路径取自 Kimi 的 <code>toolCall</code>；按钮按 Kimi 返回的选项生成，并回传原始 <code>optionId</code>。</li>
+    <li><b>审批卡字段</b>：标题、命令/文件改动、路径取自 Kimi 的 <code>toolCall</code>；按钮按 Kimi 返回的选项生成，并回传原始 <code>optionId</code>。工具轨迹按 <code>toolCallId</code> 合并乱序更新，长输出有截断标记；点工具行可展开看输入与输出摘录并复制。</li>
     <li><b>拒绝后补充意见</b>：在底部输入框作为追问发给 Kimi。</li>
   </ul>
 
@@ -146,12 +148,12 @@
   <details><summary>5. 在面板里改好 prompt 点"重新发送"，会修改之前已经交给 Kimi 的内容。</summary>错误。已发送的历史不会被改写；重新发送会作为新的一次尝试/任务记录。</details>
   <details><summary>6. 卸载插件后还可以留着一个后台 <code>kimi acp</code> 进程一直跑。</summary>错误。插件停止/卸载时会关闭会话并结束子进程树；空闲进程也会按设置分钟数回收。</details>
 
-  <h2>八、验收记录（v0.4.0 开发期）</h2>
+  <h2>八、验收记录（v0.4.1 开发期）</h2>
   <table>
     <tr><th>项目</th><th>结果</th></tr>
-    <tr><td>零额度自动化测试</td><td><code>npm test</code> 28/28 通过（假 ACP 服务端驱动真实 manager/acp；manifest、客户端契约与插件冒烟）</td></tr>
+    <tr><td>零额度自动化测试</td><td><code>npm test</code> 33/33 通过（假 ACP 服务端驱动真实 manager/acp；新增 followup 同线程/隔离、配置在线切换/拒绝/回滚/忙碌待生效、重发 revision、工具轨迹合并/截断/预算；manifest、客户端契约与插件冒烟）</td></tr>
     <tr><td>真实 <code>kimi acp</code> 手测</td><td>会话创建、模式设置、prompt 流、写文件审批允许后成功通过（2026-12-31）</td></tr>
-    <tr><td>真实 DSH Web 加载</td><td><strong>待完成</strong>：右侧栏 tab 打开/定位、审批卡交互、自动展开、卸载清理需在安装后逐项验证（见 NOTES.md）</td></tr>
+    <tr><td>真实 DSH Web 加载</td><td>v0.4.0 已在隔离 <code>DSH_HOME</code> 下通过真实 DSH 0.4.0-rc.2 Web 验证（右侧栏 tab、任务自动展开、额度条、真实审批卡拒绝、同线程追问，2026-12-31 19:00–19:06）；v0.4.1 的面板 UI 改动仅通过客户端源码契约测试，未重新在真实浏览器逐项点验</td></tr>
     <tr><td>已知账号风险</td><td>2026-12-31 16:02–16:21 本机曾报账号级 <code>auth_error: Concurrency limit triggered</code>（<code>kimi acp</code> 与 <code>kimi -p</code> 同报，KAP 网页仍可用），约 20 分钟后恢复；原因未确认</td></tr>
   </table>
 </main>

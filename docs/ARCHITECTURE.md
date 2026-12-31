@@ -1,4 +1,4 @@
-# 架构说明（v0.4.0）
+# 架构说明（v0.4.1）
 
 ## 总览
 
@@ -11,7 +11,7 @@
 ┌─────▼──────────────────────────── DSH Host（Cordis 插件 dsh-use-kimi）────┐
 │  index.js  apply(ctx)                                                      │
 │   ├─ routes.js   /kimi/api/* 前缀路由 ──▶ manager                          │
-│   ├─ tools.js    ctx.tools.register × 5（kimi_handoff/status/wait/cancel/usage）│
+│   ├─ tools.js    ctx.tools.register × 6（handoff/followup/status/wait/cancel/usage）│
 │   └─ manager.js  线程/任务状态机、队列、审批、SSE 广播、空闲回收            │
 │        ├─ threads.js  ~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json 读写  │
 │        ├─ acp.js      spawn `kimi acp`，JSON-RPC over stdio，反向 RPC 处理   │
@@ -34,10 +34,10 @@
 | `lib/acp.js` | 最小 ACP 客户端：初始化握手、JSON-RPC 请求/通知、反向请求处理、进程生命周期 | Windows `.cmd` 经 `cmd.exe /d /s /c` 启动；退出/超时/解析错误使待决请求失败并回调 `onExit`；`session/request_permission` 交给上层挂起 |
 | `lib/manager.js` | 领域核心：会话状态（按 DSH 会话懒加载）、线程增删改选、任务排队与执行、等待器、审批挂起与结算、SSE 广播、空闲回收、工具调用辅助 | 同一线程串行；任务状态机 `queued → running → completed/failed/cancelled/interrupted`，`waiting_permission` 挂在运行任务上；重启把残留 `running` 置 `interrupted` |
 | `lib/threads.js` | 线程/任务持久化与纯函数视图（`persist`、`startAttempt`、`applySessionUpdate` 等） | 文件按 `dshSessionId` 分文件；原子写（临时文件 + rename）；保留最近若干线程/任务 |
-| `lib/settings.js` | 设置规范化、读取/保存/局部更新 | `ACG_MODES`/`THINKING_LEVELS` 白名单；旧 KAP 键忽略；`DSH_USE_KIMI_HOME` 覆盖根目录；旧位置回退 |
+| `lib/settings.js` | 设置规范化、读取/保存/局部更新 | `ACP_MODES`/`THINKING_LEVELS` 白名单；旧 KAP 键忽略；`DSH_USE_KIMI_HOME` 覆盖根目录；旧位置回退 |
 | `lib/usage.js` | 只读额度查询与轮询缓存 | 不写 token、不拉起 `kimi web`；不可用时 `available:false` + reason；stale 标记 |
 | `lib/routes.js` | `/kimi/api/*` 请求解析、JSON 响应、Origin 校验、路由分发 | 前缀 `register({kind:'prefix', path:'/kimi/api'})`；SSE 订阅集合 |
-| `lib/tools.js` | 五个工具定义（参数 schema、输出渲染、执行） | 一律 `exec.agent.id` 绑定会话；无审批工具 |
+| `lib/tools.js` | 六个工具定义（参数 schema、输出渲染、执行） | 一律 `exec.agent.id` 绑定会话；`kimi_followup` 在同一线程/ACP 会话内追加且不能覆盖配置；无审批工具 |
 | `client.js` | 右侧栏 tab 与面板 UI | 无 JSX/构建：`React.createElement` + 模板 CSS；`location.hash` 无关；监听 SSE 刷新任务卡 |
 | `locale/zh.json`、`locale/en.json` | 插件市场元信息（名称/描述） | 文案版本与 package.json 一致 |
 | `cordis.patch.yml` | 插件 bundle 的 Cordis 补丁（注入/启用） | — |
@@ -56,6 +56,20 @@
 6. 面板 POST `/permissions/:id/resolve` → 路由校验同源 `Origin` 且 `x-kimi-panel-token` 等于该 SSE 连接签发的面板 token（每连接随机、服务端按 sessionId 绑定、浏览器仅存内存）→ `resolvePermission` 校验 `optionId` 属于该请求的 options → 回包 → 任务恢复 `running`。**信任边界**：token 会发给任何通过 DSH Web 鉴权并为该会话打开 SSE 流的调用方，因此该机制防的是跨站请求、跨会话提交和模型工具“顺手”批准，不是独立的用户身份认证；持有 DSH Web 凭据且能自行打开同会话 SSE 流的程序仍可取得 token。
 7. `session/prompt` 返回 `{stopReason}` → 任务 `completed`（或按 stopReason/异常标 `failed`/`cancelled`/`interrupted`）；`settleWaiters` 唤醒 `kimi_wait` / `waitForTask` 的等待者。
 8. 工具若带 `wait`，调用 `waitTaskForTool` 等待并返回；超时只返回 `timedOut:true`。
+
+### 一次 `kimi_followup`（同线程追问）
+
+1. 工具要求 `taskId` + `prompt`，只在 `exec.agent.id` 对应的 DSH 会话里解析任务；跨会话直接报错。
+2. `manager.followupTask` 找到任务所属线程，在 `thread.tasks` 末尾追加一条 `kind:'followup'` 的任务（不新建线程、不拼装 `## 任务` 外壳、不读取任务外的模型/思考/模式覆盖参数）。
+3. 线程正忙（有运行中任务或排队任务）时任务保持 `queued`，立即返回 `busy:true`、`blockedByTaskId` 与 `queuePosition`；空闲时由 `pump()` 在同一 ACP 会话（`thread.acpSessionId`）里执行。
+4. 工具带 `wait` 时等待结果；超时只返回 `timedOut:true`，不取消任务。
+
+### 线程配置切换（模型 / 思考 / 权限模式）
+
+- `thread.config` 是用户**期望值**，`thread.configOptions` / `thread.modes` 是 Kimi 通过 ACP 回读的**实际生效值**；面板同时展示两者，并标出“待生效（下一次任务应用）”。
+- 线程空闲且 ACP 在线时，`updateThreadConfig` 立即依次应用 `mode → model → thinking`：每个值都通过 `set_config_option` 回读校验，模型值不在 Kimi 提供的选项里时在触碰 ACP 之前拒绝。
+- 任意一项失败（包括“接受但回读不一致”）都会按切换前的实际值快照回滚，并把 `{expected, actual, rollback}` 附在错误上返回给面板；`thread.config` 保留上一次成功的期望值。
+- 线程忙碌或 ACP 未启动时只保存期望值，不改实际生效值；下一个任务开始前由 `applyResolvedConfig` 统一应用并回读。
 
 ### 面板与事件
 
@@ -93,9 +107,12 @@
       "createdAt": 0, "updatedAt": 0,
       "tasks": [ { "id": "task_…", "seq": 1, "kind": "handoff", "title": "…", "prompt": "…",
                    "context": "…", "source": "agent", "status": "completed", "attempt": 1,
+                   "rootTaskId": "task_…", "revision": 1, "resendOf": null,
                    "attempts": [ { "attempt": 1, "createdAt": 0, "startedAt": 0, "endedAt": 0,
                                    "status": "completed", "resultText": "…", "error": null } ],
-                   "resultText": "…", "thinkingText": "…", "tools": [], "plan": [],
+                   "resultText": "…", "thinkingText": "…", "tools": [ { "toolCallId": "…", "title": "…",
+                     "kind": "execute", "status": "completed", "rawInputText": "…",
+                     "rawInputTruncated": false, "contentText": "…", "truncated": false } ], "plan": [],
                    "error": null, "stopReason": "end_turn", "usage": { "used": 0, "size": 0 } } ]
     }
   ]
@@ -103,6 +120,9 @@
 ```
 
 实际字段以 `lib/threads.js` 为准；文件采用临时文件 + rename 原子替换，避免半写。
+
+- 重发（`resendTask`）生成新任务（`resendOf` 指向被重发的任务），并继承同一 `rootTaskId`，`revision` 从 1 递增；重试（`retryTask`）复用同一任务对象，`attempt` 递增并把每次执行写入 `attempts[]`。
+- 工具轨迹按 `toolCallId` 合并乱序到达的 `tool_call` / `tool_call_update`，后续的状态更新不会清空先前已捕获的输入/输出；`rawInputText` 上限 16000 字符、`contentText` 上限 8000 字符、`content` JSON 上限 32000 字符，单任务全部工具文本预算 160000 字符（超出时从最旧的工具开始省略详情并标记）。超限的 `rawInput` 对象不再落盘，只保留截断文本。
 
 ## 生命周期
 

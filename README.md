@@ -4,7 +4,7 @@
 
 # dsh-use-kimi · Kimi 协同台
 
-**把本机的 Kimi Code 作为副服务和评审模型接进 DeepSeek Harness：右侧协同清单 + 五个 agent 工具。**
+**把本机的 Kimi Code 作为副服务和评审模型接进 DeepSeek Harness：右侧协同清单 + 六个 agent 工具。**
 
 [简体中文](README.md) | [English](README.en.md)
 
@@ -28,7 +28,7 @@
 
 | 开始使用 | 能力与原理 | 参考 |
 | :--- | :--- | :--- |
-| [为什么需要它](#why)<br>[功能一览](#features)<br>[快速开始](#quickstart)<br>[五个工具](#tools) | [工作原理](#how)<br>[安全边界](#security)<br>[配置](#config) | [常见问题](#faq)<br>[已知限制](#limits)<br>[文档](#docs)<br>[路线图](#roadmap) |
+| [为什么需要它](#why)<br>[功能一览](#features)<br>[快速开始](#quickstart)<br>[六个工具](#tools) | [工作原理](#how)<br>[安全边界](#security)<br>[配置](#config) | [常见问题](#faq)<br>[已知限制](#limits)<br>[文档](#docs)<br>[路线图](#roadmap) |
 
 <a id="why"></a>
 
@@ -51,8 +51,8 @@ DSH 主 Agent 在关键节点需要一个”副评审”：把方案或成果交
 | 能力 | 说明 |
 | :--- | :--- |
 | ACP 子进程 | 每个线程按需启动一个 `kimi acp`，JSON-RPC over stdio；空闲回收，插件停用/取消时结束进程树 |
-| 线程与协同清单 | 每个 DSH 会话下可有多个协同线程（新建/重命名/删除）；任务记录交出的 prompt、思考、工具轨迹、结果与状态 |
-| 右侧面板 | 顶栏：连接点、用量条、模型/思考/模式 select、设置；中部：任务卡时间线；底部：直接给 Kimi 发消息/追问 |
+| 线程与协同清单 | 每个 DSH 会话下可有多个协同线程（新建/重命名/删除）；任务记录交出的 prompt、思考、工具轨迹（可展开查看输入/输出，超大内容按预算截断标记）、结果与状态；重发会记录版本号，重试会记录第几次执行 |
+| 右侧面板 | 顶栏：连接点、用量条、模型/思考/模式 select（区分“实际生效”与“待生效”）、设置；中部：任务卡时间线；底部：直接给 Kimi 发消息/追问 |
 | 审批卡 | 按 ACP `session/request_permission` 的 `toolCall` 字段展示命令、文件变更、路径；按钮按 `options[].kind` 生成并回传原始 `optionId` |
 | 安全默认 | 新会话先用 `session/set_mode` 设为 `default`（手动审批）并回读校验；`auto`/`yolo` 只能由用户明确切换 |
 | 用量条 | 只读访问本机运行中的 `kimi web` 的 OAuth 接口；未运行/未登录显示不可用，不自动拉起进程 |
@@ -75,7 +75,7 @@ DSH 主 Agent 在关键节点需要一个”副评审”：把方案或成果交
 **方式 A：从 GitHub Release 安装（推荐，发布后）**
 
 ```bash
-dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.4.0/dsh-use-kimi-0.4.0.tgz
+dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.4.1/dsh-use-kimi-0.4.1.tgz
 ```
 
 **方式 B：从源码目录安装（开发/本机调试）**
@@ -101,13 +101,14 @@ dsh plugin --profile web add .
 
 <a id="tools"></a>
 
-## 五个工具
+## 六个工具
 
 工具全部绑定到调用方 DSH 会话（`exec.agent.id`），只能看到本会话自己的协同线程。
 
 | 工具 | 作用 | 关键参数 |
 | :--- | :--- | :--- |
-| `kimi_handoff` | 把评审/验收任务交给 Kimi，写入当前协同线程 | `prompt`（必填）、`title`、`context`、`kind`（`handoff`/`followup`）、`model`、`thinking`、`wait`（秒，默认 0，上限 900） |
+| `kimi_handoff` | 把评审/验收任务交给 Kimi，写入当前协同线程（只创建新交办任务） | `prompt`（必填）、`title`、`context`、`model`、`thinking`、`wait`（秒，默认 0，上限 900） |
+| `kimi_followup` | 在已有任务所在的同一线程/同一 ACP 会话继续追问，不新建线程、不能覆盖模型/思考/模式；线程忙时排队并返回 `busy`/`queuePosition` | `taskId`（必填）、`prompt`（必填）、`title`、`wait`（秒，默认 0，上限 900） |
 | `kimi_status` | 非阻塞查任务状态；不传 `taskId` 时列当前线程最近任务 | `taskId`、`limit` |
 | `kimi_wait` | 阻塞等待任务结束并取回结果；**超时如实返回”仍在等待”，不当作失败** | `taskId`、`timeoutSeconds`（秒，默认 300，上限 900） |
 | `kimi_cancel` | 只取消任务当前回合（`session/cancel`），不杀进程、不删线程 | `taskId` |
@@ -116,7 +117,6 @@ dsh plugin --profile web add .
 **故意不提供的工具**：
 
 - 任何审批应答工具（`kimi_approve` 等）——审批只能从右侧面板提交：同源 `Origin` + 该 SSE 连接随机签发、绑定到 `sessionId` 的 `x-kimi-panel-token`，且模型侧工具输出看不到审批 id/选项。**信任边界说明**：该 token 发给任何已通过 DSH Web 鉴权并打开同会话 `/kimi/api/events` 的调用方；它阻止跨站请求、跨会话提交和模型工具直接批准，但不是独立的用户身份认证——持有 DSH Web 凭据且能自行打开同会话 SSE 流的程序仍可取得 token；
-- `kimi_followup` 模型工具——底部输入框已可追问，模型侧可在 `kimi_handoff` 传 `kind: "followup"` 继续同线程任务；
 - `kimi_sessions`、`kimi_delete` 等全部 Kimi 会话管理。
 
 <a id="how"></a>
@@ -208,8 +208,8 @@ DSH 主 Agent ──kimi_handoff/kimi_wait──▶ Host 插件（manager + ACP 
 
 ## 路线图
 
-- **v0.4.0（当前）**：ACP 主线、右侧协同面板、五工具、审批卡、显式安全模式、只读用量。
-- **v0.4.1**：将同线程追问暴露为 `kimi_followup` 工具；模型/思考/模式选择更完善；更丰富的工具轨迹展示。
+- **v0.4.0**：ACP 主线、右侧协同面板、五工具、审批卡、显式安全模式、只读用量。
+- **v0.4.1（当前）**：新增 `kimi_followup` 同线程追问工具（`kimi_handoff` 不再暴露 `kind`）；重发版本/执行次数记录；模型/思考/模式切换改为事务式回读并支持部分失败回滚，界面区分实际生效与待生效；工具轨迹支持乱序合并、展开详情、截断标记与预算控制。
 - **v0.5.0**：可选的 KAP 跨端续聊、诊断/自检、安装器。
 - **不做**：在 DSH 主 Agent 中接入 Kimi 主模型；浏览全部 Kimi Code 会话；多账号体系。
 
@@ -222,7 +222,7 @@ npm test    # 零依赖 node:test：fake kimi ACP 服务端 + manifest + 插件�
 ```
 
 - 测试用假的 `kimi acp` 脚本（`tests/fake-kimi.mjs`，经 `tests/fake-kimi.cmd` 在 Windows 上运行）驱动真实的 `lib/manager.js` 与 `lib/acp.js`，不消耗 Kimi 额度。
-- 结构：`index.js` Cordis 入口；`lib/acp.js` ACP 客户端；`lib/manager.js` 线程/任务/审批/调度；`lib/threads.js` 持久化；`lib/usage.js` 只读用量；`lib/routes.js` 同源路由；`lib/tools.js` 五个模型工具；`client.js` 右侧面板（无构建步骤）。
+- 结构：`index.js` Cordis 入口；`lib/acp.js` ACP 客户端；`lib/manager.js` 线程/任务/审批/调度；`lib/threads.js` 持久化；`lib/usage.js` 只读用量；`lib/routes.js` 同源路由；`lib/tools.js` 六个模型工具；`client.js` 右侧面板（无构建步骤）。
 - 本仓库**不依赖任何 `@deepseek-ai/*` 包**，安装时不会触发模块解析失败；`client.js` 通过 DSH 客户端模块加载器注册。
 
 ## 许可证

@@ -7,6 +7,7 @@
  * Env switches:
  *   FAKE_NO_MODE_OPTION=1  -> session/new/config options omit the `mode` option
  *   FAKE_MODE_LIE=1        -> set_config_option reports the old mode in the read-back
+ *   FAKE_THINKING_LIE=1    -> set_config_option accepts thinking but reports the old value
  *   FAKE_NO_RESUME=1       -> session/resume and session/load fail
  *   FAKE_NO_INIT=1         -> never answer `initialize` (handshake timeout test)
  *   FAKE_LOG=<file>        -> append every incoming JSON-RPC method name (one per line)
@@ -182,8 +183,10 @@ async function handleRequest(id, method, params) {
             update: { sessionUpdate: 'current_mode_update', currentModeId: s.mode },
           })
         }
-      } else if (params.configId === 'model' || params.configId === 'thinking') {
+      } else if (params.configId === 'model') {
         s[params.configId] = params.value
+      } else if (params.configId === 'thinking') {
+        if (env.FAKE_THINKING_LIE !== '1') s.thinking = params.value
       } else {
         throw err(-32602, `unknown config option ${params.configId}`)
       }

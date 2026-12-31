@@ -2,6 +2,28 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 0.4.1 — 2027-01-01
+
+协同体验补全版（按 v0.5 方案「v0.4.1 阶段」实现，零新增 DSH API 依赖）。
+
+### 新增
+
+- **`kimi_followup` 工具**（第 6 个模型工具）：在同一条 Kimi 线程追加任务/追问（保留上下文），不换线程；参数 `prompt`、`title?`；只向调用方当前 DSH 会话自己的线程追加，跨会话拒绝；忙碌时如实返回 `queued` 与 `busy`，不取消在跑任务。`kimi_handoff` 不再有 `kind` 参数（`followup` 走独立工具）。
+- **线程配置运行时切换**：`updateThreadConfig` 在 Kimi 会话在线且空闲时调用 `session/set_config_option` 立即生效并逐项回读校验，未知模型/不支持的思考档拒绝并保持原配置；部分生效时自动回滚到切换前的实际值，失败详情含 `expected`/`actual`/`rollback`（`lib/routes.js` 的 `fail()` 透传 `err.details`）。会话忙碌或离线时只保存期望值，在下次任务启动时应用；面板分别显示「实际生效」与「待生效（下一次任务应用）」。
+- **工具轨迹详情**：任务按 `toolCallId` 合并乱序的 `tool_call` / `tool_call_update`（含先 update 后 call），保留命令/路径等输入、状态、输出摘录与位置；`rawInput` 超长截断（单工具原始输入 16000、内容 8000、content JSON 32000、单任务工具总计 160000 字符，超出清空最早工具输出并标记截断）。面板工具行可展开看详情并复制。
+- **重发/重试元数据**：重发任务带 `resendOf`、`rootTaskId`、`revision`（同根递增），面板与工具视图显示 `#N`、`r`、`重发自 #m` 标签。
+- **`kimi_status` 更完整**：返回当前线程所有任务摘要（含 `attempt`/`rootTaskId`/`revision`/`resendOf`/队列信息）。
+
+### 修复 / 调整
+
+- `kimi_handoff` 移除 `kind` 参数（`followup` 由新工具承担），避免“换线程追问”的语义混乱。
+- 面板配置失败提示升级为：期望 → 实际 → 是否已回滚（`已回滚到切换前`/`回滚失败`）；面板用量区标注「评审者：Kimi Code（单评审者）」。
+- `kimi_followup` 与面板追问统一走 `submitTask`（`kind:'handoff'`、`source:'panel'|'agent'`），在线程内按到达顺序排队。
+
+### 验证状态
+
+- `npm test` 33/33 通过（含新增 5 项：followup 同线程/隔离、重发 revision、配置在线切换 + 未知模型拒绝 + 部分失败回滚、忙碌只存期望值、工具轨迹合并/截断/预算）；`docs/COMPATIBILITY.md` 已补 v0.4.1 段。v0.4.1 的面板 UI 改动未重新在真实浏览器逐项点验（有客户端源码契约测试）。
+
 ## 0.4.0 — 2026-12-31
 
 ACP 主线 + 右侧「协同清单」改造版。

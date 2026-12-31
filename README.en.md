@@ -4,7 +4,7 @@
 
 # dsh-use-kimi · Kimi Collaboration Panel
 
-**Bring local Kimi Code into DeepSeek Harness as a reviewer sub-service: a right-side collaboration list + five agent tools.**
+**Bring local Kimi Code into DeepSeek Harness as a reviewer sub-service: a right-side collaboration list + six agent tools.**
 
 [简体中文](README.md) | [English](README.en.md)
 
@@ -26,7 +26,7 @@
 
 | Getting started | How it works | Reference |
 | :--- | :--- | :--- |
-| [Why](#why)<br>[Features](#features)<br>[Quick start](#quickstart)<br>[Five tools](#tools) | [Architecture](#how)<br>[Security boundary](#security)<br>[Configuration](#config) | [FAQ](#faq)<br>[Known limits](#limits)<br>[Docs](#docs)<br>[Roadmap](#roadmap) |
+| [Why](#why)<br>[Features](#features)<br>[Quick start](#quickstart)<br>[Six tools](#tools) | [Architecture](#how)<br>[Security boundary](#security)<br>[Configuration](#config) | [FAQ](#faq)<br>[Known limits](#limits)<br>[Docs](#docs)<br>[Roadmap](#roadmap) |
 
 <a id="why"></a>
 
@@ -73,7 +73,7 @@ This plugin brings that loop into DSH:
 **A. GitHub Release (recommended, once published)**
 
 ```bash
-dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.4.0/dsh-use-kimi-0.4.0.tgz
+dsh plugin --profile web add https://github.com/facadefish/dsh-use-kimi/releases/download/v0.4.1/dsh-use-kimi-0.4.1.tgz
 ```
 
 **B. From a local checkout**
@@ -99,13 +99,14 @@ Reload the DSH Web page. A **Kimi Collaboration** entry appears at the top of th
 
 <a id="tools"></a>
 
-## Five tools
+## Six tools
 
 All tools are bound to the calling DSH session (`exec.agent.id`) and only see that session's own threads.
 
 | Tool | Purpose | Key parameters |
 | :--- | :--- | :--- |
-| `kimi_handoff` | Submit a review/verification task to Kimi in the current thread | `prompt` (required), `title`, `context`, `kind` (`handoff`/`followup`), `model`, `thinking`, `wait` (seconds, default 0, max 900) |
+| `kimi_handoff` | Submit a review/verification task to Kimi in the current thread (always creates a new handoff task) | `prompt` (required), `title`, `context`, `model`, `thinking`, `wait` (seconds, default 0, max 900) |
+| `kimi_followup` | Append a follow-up to the SAME thread / ACP session as an existing task; never creates a thread and cannot override model/thinking/mode; when the thread is busy the follow-up is queued and returns `busy`/`queuePosition` | `taskId` (required), `prompt` (required), `title`, `wait` (seconds, default 0, max 900) |
 | `kimi_status` | Non-blocking status of one task, or recent tasks of the current thread | `taskId`, `limit` |
 | `kimi_wait` | Wait for a task to finish and return its result; **a timeout is reported as still waiting, not a failure** | `taskId`, `timeoutSeconds` (seconds, default 300, max 900) |
 | `kimi_cancel` | Cancel the current turn of a task (`session/cancel`), without killing the process or deleting the thread | `taskId` |
@@ -114,7 +115,6 @@ All tools are bound to the calling DSH session (`exec.agent.id`) and only see th
 **Deliberately absent**:
 
 - Any approval-answering tool (`kimi_approve` etc.) — approvals are submitted only from the panel: same-origin `Origin` plus a per-SSE-connection random `x-kimi-panel-token` bound to the `sessionId`, and model-facing tool output never carries approval ids/options. **Trust boundary:** the token is issued to any caller already authenticated by DSH Web that opens `/kimi/api/events` for that session; it stops cross-site posts, cross-session submissions and model tools approving directly, but it is not a separate user-identity check — a program holding DSH Web credentials that can open the same-session SSE stream can still obtain it.
-- `kimi_followup` as a model tool — the footer input already follows up; the agent can pass `kind: "followup"` to `kimi_handoff`.
 - `kimi_sessions`, `kimi_delete` and any all-session management.
 
 <a id="how"></a>
@@ -206,8 +206,8 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 
 ## Roadmap
 
-- **v0.4.0 (current)**: ACP mainline, right-side collaboration panel, five tools, approval cards, explicit safe mode, read-only usage.
-- **v0.4.1**: expose `kimi_followup` to the agent; richer model/thinking/mode controls; richer tool trace.
+- **v0.4.0**: ACP mainline, right-side collaboration panel, five tools, approval cards, explicit safe mode, read-only usage.
+- **v0.4.1 (current)**: `kimi_followup` same-thread follow-up tool (`kimi_handoff` no longer exposes `kind`); resend revision / attempt records; transactional config switching with read-back and partial-failure rollback, panel distinguishes actual vs pending values; tool trace merges out-of-order updates, expandable details, truncation markers and budget limits.
 - **v0.5.0**: optional KAP cross-device continuation, diagnostics/self-check, installer.
 - **Not planned**: using Kimi as the DSH main model; browsing all Kimi Code sessions; multi-account systems.
 
@@ -220,7 +220,7 @@ npm test    # dependency-free node:test: fake kimi ACP server + manifest + plugi
 ```
 
 - Tests drive the real `lib/manager.js` and `lib/acp.js` with a fake `kimi acp` script (`tests/fake-kimi.mjs`, launched via `tests/fake-kimi.cmd` on Windows); no Kimi quota is consumed.
-- Layout: `index.js` Cordis entry; `lib/acp.js` ACP client; `lib/manager.js` threads/tasks/approvals/scheduling; `lib/threads.js` persistence; `lib/usage.js` read-only quota; `lib/routes.js` same-origin routes; `lib/tools.js` five model tools; `client.js` right panel (no build step).
+- Layout: `index.js` Cordis entry; `lib/acp.js` ACP client; `lib/manager.js` threads/tasks/approvals/scheduling; `lib/threads.js` persistence; `lib/usage.js` read-only quota; `lib/routes.js` same-origin routes; `lib/tools.js` six model tools; `client.js` right panel (no build step).
 - The repo has **no `@deepseek-ai/*` dependency** so installation cannot fail on module resolution; `client.js` registers through the DSH client module loader.
 
 ## License

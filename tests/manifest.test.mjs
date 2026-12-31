@@ -1,5 +1,5 @@
 /**
- * tests/manifest.test.mjs — static manifest & repo hygiene checks for v0.4.0.
+ * tests/manifest.test.mjs — static manifest & repo hygiene checks for v0.4.1.
  *
  * Why: v0.2.4 shipped a DSH range that promised 0.2.2+ while using APIs only stable in 0.4;
  * and the ACP rewrite must never add @deepseek-ai/* runtime deps (zero-resolution-risk rule
@@ -15,8 +15,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
-test('manifest: version 0.4.0 and DSH range covers 0.4.0-rc.2 but not 0.5 prereleases', () => {
-  assert.equal(pkg.version, '0.4.0')
+test('manifest: version 0.4.1 and DSH range covers 0.4.0-rc.2 but not 0.5 prereleases', () => {
+  assert.equal(pkg.version, '0.4.1')
   assert.equal(pkg.engines.dsh, '>=0.4.0-rc.2 <0.5.0-0')
 })
 
@@ -69,6 +69,17 @@ test('manifest: client registers the Kimi collaboration tab and title, and uses 
 test('manifest: tools expose no permission-answering tool', () => {
   const src = fs.readFileSync(path.join(root, 'lib/tools.js'), 'utf8')
   const names = [...src.matchAll(/name:\s*'(kimi_[a-z_]+)'/g)].map((m) => m[1])
-  assert.deepEqual(names, ['kimi_handoff', 'kimi_status', 'kimi_wait', 'kimi_cancel', 'kimi_usage'])
+  assert.deepEqual(names, ['kimi_handoff', 'kimi_followup', 'kimi_status', 'kimi_wait', 'kimi_cancel', 'kimi_usage'])
   assert.doesNotMatch(src, /kimi_approve|kimi_resolve|resolvePermission/)
+  // v0.4.1: kimi_handoff only creates new tasks (kind is internal, not a public parameter).
+  const handoffBlock = src.slice(src.indexOf("name: 'kimi_handoff'"), src.indexOf("name: 'kimi_followup'"))
+  assert.doesNotMatch(handoffBlock, /kind:\s*\{\s*type:\s*'string'/)
+  assert.match(handoffBlock, /kind:\s*'handoff'/)
+  // kimi_followup cannot override model/thinking/mode (no such parameters, closed schema).
+  const followupBlock = src.slice(src.indexOf("name: 'kimi_followup'"), src.indexOf("name: 'kimi_status'"))
+  assert.match(followupBlock, /taskId:\s*\{\s*type:\s*'string'/)
+  assert.match(followupBlock, /additionalProperties:\s*false/)
+  assert.doesNotMatch(followupBlock, /\bmodel:\s*\{\s*type/)
+  assert.doesNotMatch(followupBlock, /\bthinking:\s*\{\s*type/)
+  assert.doesNotMatch(followupBlock, /\bmode:\s*\{\s*type/)
 })

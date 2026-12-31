@@ -28,7 +28,7 @@ fs.writeFileSync(path.join(process.env.DSH_USE_KIMI_HOME, 'settings.json'), JSON
 
 const plugin = await import('../index.js')
 
-test('plugin apply registers routes + five tools, serves /kimi/api/state, and runs a handoff via tool', async () => {
+test('plugin apply registers routes + six tools, serves /kimi/api/state, and runs handoff + followup via tools', async () => {
   assert.equal(plugin.name, 'dsh-use-kimi')
   assert.deepEqual(plugin.inject, ['webServer', 'tools', 'sessions'])
 
@@ -56,7 +56,7 @@ test('plugin apply registers routes + five tools, serves /kimi/api/state, and ru
   assert.equal(routes.length, 1)
   assert.equal(routes[0].path, '/kimi/api')
   assert.equal(routes[0].kind, 'prefix')
-  assert.deepEqual(tools.map((t) => t.name), ['kimi_handoff', 'kimi_status', 'kimi_wait', 'kimi_cancel', 'kimi_usage'])
+  assert.deepEqual(tools.map((t) => t.name), ['kimi_handoff', 'kimi_followup', 'kimi_status', 'kimi_wait', 'kimi_cancel', 'kimi_usage'])
   for (const tool of tools) {
     assert.equal(typeof tool.execute, 'function')
     assert.equal(typeof tool.output.render, 'function')
@@ -90,6 +90,26 @@ test('plugin apply registers routes + five tools, serves /kimi/api/state, and ru
     // Security: the model-facing handoff tool cannot choose/raise the permission mode.
     const handoffTool = tools.find((t) => t.name === 'kimi_handoff')
     assert.equal(handoffTool.parameters.properties.mode, undefined)
+    // v0.4.1: handoff no longer exposes `kind`; follow-ups go through kimi_followup.
+    assert.equal(handoffTool.parameters.properties.kind, undefined)
+
+    // kimi_followup appends to the SAME thread/task list instead of creating a new thread.
+    const followupTool = tools.find((t) => t.name === 'kimi_followup')
+    const follow = await followupTool.execute({ taskId: out.task.taskId, prompt: '再补充一点细节', wait: 30 }, { agent: { id: 'dsh-sess-1' } })
+    assert.equal(follow.timedOut, false)
+    assert.equal(follow.threadId, out.threadId)
+    assert.equal(follow.task.kind, 'followup')
+    assert.equal(follow.task.status, 'completed', follow.task.error || '')
+    assert.equal(follow.busy, false)
+    // Cross-session isolation: another DSH session cannot follow up on this task.
+    await assert.rejects(
+      () => followupTool.execute({ taskId: out.task.taskId, prompt: '越权追问', wait: 0 }, { agent: { id: 'dsh-sess-2' } }),
+      /不属于当前 DSH 会话/,
+    )
+    const afterFollow = await fetch(`${base}/kimi/api/state?sessionId=dsh-sess-1`).then((r) => r.json())
+    assert.equal(afterFollow.threads.length, 1)
+    assert.equal(afterFollow.thread.tasks.length, 2)
+    assert.deepEqual(afterFollow.thread.tasks.map((t) => t.kind), ['handoff', 'followup'])
 
     // Security: SSE requires a sessionId and only receives its own session's events.
     const noSid = await fetch(`${base}/kimi/api/events`)

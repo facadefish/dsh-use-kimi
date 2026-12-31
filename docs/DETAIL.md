@@ -1,4 +1,4 @@
-# Kimi 协同台 · 详细说明（v0.4.0）
+# Kimi 协同台 · 详细说明（v0.4.1）
 
 `dsh-use-kimi` 把本机 **Kimi Code** 作为副服务和评审模型接入 DeepSeek Harness（DSH ≥ 0.4.0-rc.2）。主通道是 **ACP**（`kimi acp` 子进程）；KAP（`kimi web`）只作为可选的只读额度来源。
 
@@ -6,7 +6,7 @@
 
 ## 它解决什么
 
-- **派得出去**：DSH 主 Agent 用 `kimi_handoff` 把方案/成果交给 Kimi，不把 Kimi 接成 DSH 主模型。
+- **派得出去**：DSH 主 Agent 用 `kimi_handoff` 把方案/成果交给 Kimi、用 `kimi_followup` 在同一线程继续追问，不把 Kimi 接成 DSH 主模型。
 - **看得清楚**：右侧「Kimi 协同」面板按任务展示"交出的内容 → 进度 → 返回结果"，可展开、复制、编辑重发。
 - **管得住审批**：Kimi 请求权限时，审批卡只出现在侧栏；主 Agent 没有任何审批工具。
 - **算得清额度**：用量条显示 5 小时/7 天已用比例、重置时间、压力档；离线显示不可用。
@@ -28,15 +28,18 @@
 
 - 存储位置：`~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`（可用 `DSH_USE_KIMI_HOME` 改根目录）。
 - 每个 DSH 会话一个文件，内含 `activeThreadId` 与 `threads[]`；每个线程记录 `id`、`title`、`acpSessionId`、`cwd`、`config`（model/thinking/mode）、`status`、`tasks[]`。
-- 任务记录：`taskId`、`threadId`、`kind`（`handoff`/`followup`）、`title`、`prompt`（实际发给 Kimi 的拼装文本）、`context`、`source`（`agent`/`panel`）、`status`（`queued`/`running`/`waiting_permission`/`completed`/`failed`/`cancelled`/`interrupted`）、`attempt`、`attempts[]`、时间戳、`resultText`、`thinkingText`、`tools[]`、`plan[]`、`permission`、`error`、`stopReason`、`usage`。
+- 任务记录：`taskId`、`threadId`、`kind`（`handoff`/`followup`）、`title`、`prompt`（实际发给 Kimi 的拼装文本）、`context`、`source`（`agent`/`panel`）、`status`（`queued`/`running`/`waiting_permission`/`completed`/`failed`/`cancelled`/`interrupted`）、`attempt`、`attempts[]`、`rootTaskId`、`revision`、`resendOf`、时间戳、`resultText`、`thinkingText`、`tools[]`、`plan[]`、`permission`、`error`、`stopReason`、`usage`。
 - 同一线程内任务串行（排队），不同线程各自拥有 ACP 子进程；主 Agent 工具始终绑定调用方 DSH 会话 `exec.agent.id`，不能跨会话读取。
-- 停止（`cancelTask`）/重试（`retryTask`）/重发（`resendTask`）：取消只发 `session/cancel` 并结算该回合；重发在旧任务上记一次新尝试或提交新任务（不改写已发送历史）。
+- 停止（`cancelTask`）/重试（`retryTask`）/重发（`resendTask`）：取消只发 `session/cancel` 并结算该回合；重试复用同一任务并把 `attempt` 加一（每次执行写入 `attempts[]`）；重发生成一个新任务（`resendOf` 指向被重发任务，继承同一 `rootTaskId`，`revision` 递增），不改写已发送历史。
+- 线程配置：`thread.config` 是期望值，`thread.configOptions`/`thread.modes` 是 Kimi 回读的实际值。空闲且 ACP 在线时切换模型/思考/模式会立即应用并逐项回读；任一项失败（含“接受但回读不一致”）按切换前实际值回滚并返回 `{expected, actual, rollback}`；忙碌或 ACP 未启动时只保存期望值，下个任务开始前再应用。
+- 工具轨迹：按 `toolCallId` 合并乱序的 `tool_call`/`tool_call_update`，后续状态更新不清空先前输入/输出；输入文本上限 16000 字符、输出文本上限 8000 字符、输出 JSON 上限 32000 字符、单任务工具文本总预算 160000 字符，超限截断并标记，最旧工具详情先省略。
 
 ### 工具（`lib/tools.js`）
 
-仅五个：`kimi_handoff`、`kimi_status`、`kimi_wait`、`kimi_cancel`、`kimi_usage`。细节见 README「五个工具」。
+仅六个：`kimi_handoff`、`kimi_followup`、`kimi_status`、`kimi_wait`、`kimi_cancel`、`kimi_usage`。细节见 README「六个工具」。
 
 - 没有审批应答工具；审批只能由面板 `POST /kimi/api/permissions/<id>/resolve` 触发（同源 `Origin` + 该 SSE 连接签发并按会话绑定的 `x-kimi-panel-token`）；模型侧工具视图不返回审批 id/options。该 token 对任何已通过 DSH Web 鉴权并能打开同会话 SSE 流的调用方可见，因此它是同源/跨会话/工具层防护，不是独立的用户身份认证。
+- `kimi_handoff` 只创建新的交办任务，不再暴露 `kind` 参数；同线程追问必须用 `kimi_followup(taskId, prompt)`——它只在该任务所属的当前 DSH 会话线程里追加，不新建线程、不拼装 `## 任务` 外壳、不能覆盖模型/思考/模式；线程忙时任务保持 `queued` 并返回 `busy`/`blockedByTaskId`/`queuePosition`。
 - 没有 `kimi_sessions`：不列出/不读取其它 Kimi Code 会话。
 - `kimi_wait` 超时返回 `timedOut: true`，不把任务标成失败。
 
@@ -59,7 +62,8 @@
 
 - **打开方式**：右侧栏 tab「Kimi 协同」（`sidebarRightTabs.register({id:'dsh-use-kimi', kind:'kimi-collaboration'})` + slot `sidebar.right.pane.tab`）；主 Agent 提交任务时若当前正看着该会话，会自动 `openTab` 并定位到最新任务。
 - **顶栏**：连接状态点 + 刷新 / 设置；用量条（5h、7d、按月、账号、刷新）；线程切换 + 新建；模型/思考/模式下拉；设置区（`kimiBin`、默认模型/思考/模式、默认 cwd、空闲回收、用量轮询）。
-- **协同清单**：按任务分组的卡片，显示状态徽标（排队中/进行中/等待授权/已完成/失败/已取消/已中断）、可折叠的"交给 Kimi 的内容"（含可编辑后重新发送）、Kimi 思考摘要与工具调用、返回结果（Markdown 纯文本渲染，可复制）、错误与结束原因、耗时。
+- **协同清单**：按任务分组的卡片，显示状态徽标（排队中/进行中/等待授权/已完成/失败/已取消/已中断）、版本/执行次数标签（`重发 vN`、`第 N 次执行`）、可折叠的"交给 Kimi 的内容"（含可编辑后重新发送）、Kimi 思考摘要与工具调用（可展开查看输入/输出/位置、截断标记、复制）、返回结果（Markdown 纯文本渲染，可复制）、错误与结束原因、耗时。
+- **配置显示**：顶栏同时显示“实际生效”（来自 Kimi 回读）与“待生效（下一次任务应用）”；切换失败时展示期望值、实际值与是否回滚。
 - **审批卡**：显示 `toolCall.title`、命令/文件变更/路径，按钮来自 `options`，点选后回传 `optionId`；可取消任务。
 - **底部输入框**：直接给当前线程发消息/追问（`POST /kimi/api/tasks`）；`Ctrl+Enter` 发送。
 - 面板数据经同源 `/kimi/api/*`；事件流经 `GET /kimi/api/events`（SSE）。
@@ -75,7 +79,7 @@
 | GET | `/usage?refresh=1` | 只读额度快照 |
 | GET | `/events` | SSE 事件流（`task`、`delta`、`tool`、`plan`、`threads`、`thread`、`state`、`usage`、`settings`、`notice` 等） |
 | GET/POST | `/threads`、`/threads/:id/select\|rename\|delete\|config` | 线程管理（新建/切换/重命名/删除/配置） |
-| GET/POST | `/tasks`、`/tasks/:id`、`/tasks/:id/cancel\|retry\|resend` | 任务提交/查询/停止/重试/重发（`resend` 为新尝试） |
+| GET/POST | `/tasks`、`/tasks/:id`、`/tasks/:id/cancel\|retry\|resend` | 任务提交/查询/停止/重试/重发（`retry` 复用任务递增 attempt；`resend` 生成新任务并递增 revision；`followup` 为同线程追问） |
 | POST | `/permissions/:id/resolve` | 审批应答（`sessionId` + `optionId` 或 `outcome`） |
 
 ## 配置与数据文件

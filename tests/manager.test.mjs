@@ -495,3 +495,233 @@ test('initialize failure stops the spawned ACP child (no orphan process)', async
     delete process.env.FAKE_NO_INIT
   }
 })
+
+// ---------------------------------------------------------------------------------------------
+// v0.4.1: follow-up tool, revision/attempt metadata, config actual-vs-desired + rollback,
+// rich tool trace merging/truncation.
+// ---------------------------------------------------------------------------------------------
+
+test('followupTask appends to the same thread and reports busy/queued info behind active work', async (t) => {
+  const mgr = newManager()
+  t.after(async () => { await mgr.stop() })
+  const first = mgr.submitTask('sess-follow', { prompt: '请 __SLOW__ 执行', title: '慢任务', source: 'panel' })
+  await waitFor(() => findTask(mgr, 'sess-follow', first.task.id)?.task.status === 'running')
+  const follow = mgr.followupTask('sess-follow', { taskId: first.task.id, prompt: '再检查一下', title: '补充' })
+  assert.equal(follow.busy, true)
+  assert.equal(follow.status, 'queued')
+  assert.equal(follow.task.status, 'queued')
+  assert.equal(follow.blockedByTaskId, first.task.id)
+  assert.equal(follow.queuePosition, 1)
+  assert.equal(follow.thread.id, first.thread.id)
+  assert.equal(follow.thread.tasks.length, 2)
+  assert.equal(follow.task.kind, 'followup')
+  // panel prompts are sent verbatim; only agent handoffs get the composed prompt wrapper
+  assert.equal(follow.task.prompt, '再检查一下')
+  assert.equal(first.thread.tasks[0].kind, 'handoff')
+  assert.equal(first.thread.tasks[0].prompt, '请 __SLOW__ 执行')
+  // a second queued follow-up reports position 2
+  const follow2 = mgr.followupTask('sess-follow', { taskId: first.task.id, prompt: '第三方补充' })
+  assert.equal(follow2.busy, true)
+  assert.equal(follow2.queuePosition, 2)
+  assert.equal(follow2.status, 'queued')
+  // cross-session isolation: another DSH session cannot resolve this task
+  assert.throws(() => mgr.followupTask('sess-other', { taskId: first.task.id, prompt: '越权' }), /不属于当前 DSH 会话/)
+  // thread config stays the same (follow-up cannot override model/thinking/mode)
+  assert.equal(follow.thread.config.mode, 'default')
+
+  mgr.cancelTask('sess-follow', first.task.id)
+  const done = await mgr.waitForTask('sess-follow', follow.task.id, 15_000)
+  assert.equal(done.task.status, 'completed', done.task.error || '')
+  const after = findTask(mgr, 'sess-follow', follow.task.id)
+  assert.match(after.thread.acpSessionId, /^fake-/)
+})
+
+test('resendTask records rootTaskId and monotonically increasing revision', async (t) => {
+  const mgr = newManager()
+  t.after(async () => { await mgr.stop() })
+  const { task } = mgr.submitTask('sess-rev', { prompt: '第一版', title: '稿子', source: 'panel' })
+  await mgr.waitForTask('sess-rev', task.id, 15_000)
+  const view1 = mgr.getTaskView('sess-rev', task.id)
+  assert.equal(view1.rootTaskId, task.id)
+  assert.equal(view1.revision, 1)
+  const r1 = mgr.resendTask('sess-rev', task.id, { prompt: '第二版' })
+  assert.equal(r1.task.rootTaskId, task.id)
+  assert.equal(r1.task.revision, 2)
+  assert.equal(r1.task.resendOf, task.id)
+  await mgr.waitForTask('sess-rev', r1.task.id, 15_000)
+  const r2 = mgr.resendTask('sess-rev', r1.task.id, { prompt: '第三版' })
+  assert.equal(r2.task.rootTaskId, task.id)
+  assert.equal(r2.task.revision, 3)
+  assert.equal(r2.task.resendOf, r1.task.id)
+  await mgr.waitForTask('sess-rev', r2.task.id, 15_000)
+  const v2 = mgr.getTaskView('sess-rev', r2.task.id)
+  assert.equal(v2.revision, 3)
+  assert.equal(v2.rootTaskId, task.id)
+  // separate root chain starts from 1
+  const other = mgr.submitTask('sess-rev', { prompt: '另一件事', source: 'panel' })
+  await mgr.waitForTask('sess-rev', other.task.id, 15_000)
+  const ro = mgr.resendTask('sess-rev', other.task.id, { prompt: '另一件事 v2' })
+  assert.equal(ro.task.rootTaskId, other.task.id)
+  assert.equal(ro.task.revision, 2)
+  await mgr.waitForTask('sess-rev', ro.task.id, 15_000)
+})
+
+test('updateThreadConfig applies live with read-back, rejects unknown model, and rolls back partial failures', async (t) => {
+  const mgr = newManager()
+  t.after(async () => { await mgr.stop() })
+  const { task } = mgr.submitTask('sess-cfg', { prompt: '配置测试', source: 'panel' })
+  await mgr.waitForTask('sess-cfg', task.id, 15_000)
+  const sr = mgr.getSession('sess-cfg')
+  const thread = threadsMod.activeThread(sr.store)
+  // live apply while idle
+  const updated = await mgr.updateThreadConfig('sess-cfg', { model: 'k3.1-pro', thinking: 'max', mode: 'plan' })
+  assert.equal(updated.config.model, 'k3.1-pro')
+  assert.equal(updated.config.thinking, 'max')
+  assert.equal(updated.config.mode, 'plan')
+  assert.deepEqual(mgr.effectiveConfig(thread), { model: 'k3.1-pro', thinking: 'max', mode: 'plan' })
+
+  // unknown model rejected BEFORE touching the ACP session
+  await assert.rejects(() => mgr.updateThreadConfig('sess-cfg', { model: 'no-such' }), (err) => {
+    assert.match(err.message, /Kimi 不支持 model="no-such"/)
+    assert.equal(err.details.kind, 'config')
+    assert.equal(err.details.expected.model, 'no-such')
+    assert.equal(err.details.actual.model, 'k3.1-pro')
+    assert.equal(err.details.rollback.attempted, false)
+    return true
+  })
+  assert.deepEqual(mgr.effectiveConfig(thread), { model: 'k3.1-pro', thinking: 'max', mode: 'plan' })
+
+  // desired config keeps the last successful values
+  assert.equal(thread.config.model, 'k3.1-pro')
+  assert.equal(thread.config.thinking, 'max')
+  assert.equal(thread.config.mode, 'plan')
+  assert.deepEqual(mgr.effectiveConfig(thread), { model: 'k3.1-pro', thinking: 'max', mode: 'plan' })
+  // after rollback the thread still runs normally
+  const second = mgr.submitTask('sess-cfg', { prompt: '回滚后再跑', source: 'panel' })
+  const done = await mgr.waitForTask('sess-cfg', second.task.id, 15_000)
+  assert.equal(done.task.status, 'completed', done.task.error || '')
+
+  // partial failure: mode+model switch succeed, thinking switch is lied about by the ACP server
+  // → BOTH the model and the mode are rolled back to the actual values from before the attempt.
+  // FAKE_THINKING_LIE must be set before the ACP child is spawned, so this uses a fresh manager.
+  process.env.FAKE_THINKING_LIE = '1'
+  let mgr2
+  try {
+    mgr2 = newManager()
+    t.after(async () => { await mgr2.stop() })
+    const first2 = mgr2.submitTask('sess-cfg-rb', { prompt: '回滚测试首任务', source: 'panel' })
+    await mgr2.waitForTask('sess-cfg-rb', first2.task.id, 15_000)
+    const sr2 = mgr2.getSession('sess-cfg-rb')
+    const thread2 = threadsMod.activeThread(sr2.store)
+    const beforeActual = mgr2.effectiveConfig(thread2)
+    assert.deepEqual(beforeActual, { model: 'k3.2-flash', thinking: 'high', mode: 'default' })
+    await assert.rejects(
+      () => mgr2.updateThreadConfig('sess-cfg-rb', { model: 'k3.1-pro', thinking: 'max', mode: 'plan' }),
+      (err) => {
+        assert.match(err.message, /切换配置失败/)
+        assert.match(err.message, /期望/)
+        assert.match(err.message, /实际/)
+        assert.match(err.message, /已恢复到切换前的实际值/)
+        assert.equal(err.details.kind, 'config')
+        assert.equal(err.details.expected.model, 'k3.1-pro')
+        assert.equal(err.details.expected.thinking, 'max')
+        assert.equal(err.details.actual.model, 'k3.2-flash')
+        assert.equal(err.details.actual.thinking, 'high')
+        assert.equal(err.details.actual.mode, 'default')
+        assert.equal(err.details.rollback.attempted, true)
+        assert.equal(err.details.rollback.ok, true)
+        return true
+      },
+    )
+    // desired config keeps the last successful values; actual is restored
+    assert.equal(thread2.config.model, '')
+    assert.equal(thread2.config.thinking, '')
+    assert.equal(thread2.config.mode, 'default')
+    assert.deepEqual(mgr2.effectiveConfig(thread2), beforeActual)
+    // after rollback the thread still runs normally (desired config is unchanged, no thinking lie hit)
+    const next2 = mgr2.submitTask('sess-cfg-rb', { prompt: '回滚后再跑', source: 'panel' })
+    const done2 = await mgr2.waitForTask('sess-cfg-rb', next2.task.id, 15_000)
+    assert.equal(done2.task.status, 'completed', done2.task.error || '')
+    assert.equal(done2.task.prompt, '回滚后再跑')
+  } finally {
+    delete process.env.FAKE_THINKING_LIE
+  }
+})
+
+test('updateThreadConfig while busy stores desired only and leaves actual ACP values untouched', async (t) => {
+  const mgr = newManager()
+  t.after(async () => { await mgr.stop() })
+  const { task } = mgr.submitTask('sess-busy-cfg', { prompt: '请 __SLOW__ 执行', source: 'panel' })
+  await waitFor(() => findTask(mgr, 'sess-busy-cfg', task.id)?.task.status === 'running')
+  const sr = mgr.getSession('sess-busy-cfg')
+  const thread = threadsMod.activeThread(sr.store)
+  const before = mgr.effectiveConfig(thread)
+  const res = await mgr.updateThreadConfig('sess-busy-cfg', { model: 'k3.1-pro', thinking: 'low' })
+  assert.equal(res.config.model, 'k3.1-pro')
+  assert.equal(res.config.thinking, 'low')
+  // ACP actual values did not change while busy
+  assert.deepEqual(mgr.effectiveConfig(thread), before)
+  mgr.cancelTask('sess-busy-cfg', task.id)
+  await mgr.waitForTask('sess-busy-cfg', task.id, 10_000)
+  // the desired values apply on the next task
+  const next = mgr.submitTask('sess-busy-cfg', { prompt: '下一次任务', source: 'panel', kind: 'followup' })
+  const done = await mgr.waitForTask('sess-busy-cfg', next.task.id, 15_000)
+  assert.equal(done.task.status, 'completed', done.task.error || '')
+  assert.deepEqual(mgr.effectiveConfig(thread), { model: 'k3.1-pro', thinking: 'low', mode: 'default' })
+})
+
+test('threads: tool trace merges out-of-order updates, truncates oversized payloads, and enforces budget', () => {
+  const store = threadsMod.createEmptyStore('sess-util')
+  const th = threadsMod.createThread(store, { title: 't', cwd: work })
+  const task = threadsMod.createTask(th, { prompt: 'p', title: 'p' })
+  // update arriving before call still creates the entry
+  threadsMod.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'c1',
+    status: 'in_progress',
+    content: [{ type: 'content', content: { type: 'text', text: 'partial' } }],
+  })
+  assert.equal(task.tools.length, 1)
+  assert.equal(task.tools[0].contentText, 'partial')
+  // status-only update merges into the known entry and keeps earlier details
+  threadsMod.applySessionUpdate(task, { sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Shell', kind: 'execute' })
+  assert.equal(task.tools[0].title, 'Shell')
+  assert.equal(task.tools[0].contentText, 'partial')
+  // large rawInput is clipped; rawInput object dropped to save disk
+  const huge = 'x'.repeat(threadsMod.MAX_TOOL_RAW_INPUT + 500)
+  threadsMod.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call', toolCallId: 'c2', title: 'Big', kind: 'execute', status: 'in_progress', rawInput: { data: huge },
+  })
+  const c2 = task.tools.find((t) => t.toolCallId === 'c2')
+  assert.equal(c2.rawInputTruncated, true)
+  assert.equal(c2.rawInput, undefined)
+  assert.ok(c2.rawInputText.length <= threadsMod.MAX_TOOL_RAW_INPUT + 20)
+  // later status-only update keeps the clipped rawInputText
+  threadsMod.applySessionUpdate(task, { sessionUpdate: 'tool_call_update', toolCallId: 'c2', status: 'completed' })
+  const c2b = task.tools.find((t) => t.toolCallId === 'c2')
+  assert.equal(c2b.status, 'completed')
+  assert.equal(c2b.rawInputText, c2.rawInputText)
+  // content JSON larger than MAX_TOOL_CONTENT_JSON is shrunk structurally; text clipped
+  const bigText = 'y'.repeat(threadsMod.MAX_TOOL_CONTENT_JSON + 5000)
+  threadsMod.applySessionUpdate(task, {
+    sessionUpdate: 'tool_call_update', toolCallId: 'c2', status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: bigText } }],
+  })
+  const c2c = task.tools.find((t) => t.toolCallId === 'c2')
+  assert.ok(JSON.stringify(c2c.content).length <= threadsMod.MAX_TOOL_CONTENT_JSON + 2000)
+  assert.ok(c2c.contentText.length <= threadsMod.MAX_TOOL_TEXT + 20)
+  assert.equal(c2c.truncated, true)
+  // budget: many large tools → oldest details are cleared, newest kept
+  for (let i = 0; i < 40; i += 1) {
+    threadsMod.applySessionUpdate(task, {
+      sessionUpdate: 'tool_call', toolCallId: `b${i}`, title: `T${i}`, kind: 'execute', status: 'completed',
+      rawInput: { data: 'z'.repeat(5000) },
+      content: [{ type: 'content', content: { type: 'text', text: 'w'.repeat(6000) } }],
+    })
+  }
+  const total = task.tools.reduce((n, t) => n + (t.rawInputText || '').length + (t.contentText || '').length, 0)
+  assert.ok(total <= threadsMod.MAX_TASK_TOOL_CHARS + 8000, `tool trace total ${total} exceeds budget`)
+  assert.ok(task.tools.slice(0, 10).some((t) => /较旧工具详情已省略/.test(t.contentText || '')))
+  const newest = task.tools[task.tools.length - 1]
+  assert.ok(newest.contentText.length > 5000, 'newest tool details must be kept')
+})

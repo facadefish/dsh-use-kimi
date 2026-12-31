@@ -1,11 +1,17 @@
 # NOTES
 
-状态：`0.4.0` 代码与零额度测试已完成（`npm test` 28/28），文档已按 v0.4.0 重写；本地提交 `b4c44cb`（v0.4.0），其后按 Kimi 复审修复（SSE 会话隔离/面板 token/模型视图、后台消息归属、客户端过期响应丢弃与重连清 token、`stop()` cancel→close→kill、`usagePollSeconds:0` 等）见最新 `git log`；Kimi 对提交 `611b21a` 的复审及对提交 `95eca9d` 的最终验收评审结论均为 **PASS**（2026-12-31 19:10）。已在隔离 `DSH_HOME` 下对真实 DSH 0.4.0-rc.2 Web（端口 3099）完成安装与界面 / 真实 `kimi acp` 端到端验证（2026-12-31 19:00–19:06）。尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
+状态：`0.4.1`（v0.5 方案的 v0.4.1 阶段）代码与零额度测试已完成（`npm test` 33/33），文档已同步；v0.4.0 已提交并推送（`44af76f`），Kimi 对 `611b21a`/`95eca9d` 复审与最终验收为 **PASS**，并在隔离 `DSH_HOME` 下完成真实 DSH 0.4.0-rc.2 Web 验证（2026-12-31 19:00–19:06）。v0.4.1 变更尚未提交 / 未经 Kimi 评审；尚未打标签 / 发布 Release / 更新当前 web profile 依赖。
 目标：把本机 Kimi Code 作为副服务和评审模型接入 DSH（ACP `kimi acp` 子进程），右侧「Kimi 协同」清单展示交给 Kimi 什么、进度与返回结果，侧栏审批/追问/编辑重发/看额度；不接 DSH 主模型、不浏览全部 Kimi Code 会话。
-下次：1) 用户方便时更新当前 web profile 依赖并在重启 DSH Web 后加载 v0.4.0（`link:C:/Users/xushe/Documents/CCprojects/dsh-kimi-bridge` 或后续 Release tgz）；2) 打标签 / GitHub Release tarball 与 `awesome-dsh-plugin` 条目；3) Kimi 最终验收评审已 PASS（针对 95eca9d）。
+下次：1) 提交 v0.4.1 并交 Kimi 评审（全量方案评审会话 `session_8a5c647c-5b81-4c02-af23-e9eb9c9170b8`）；2) 通过后打标签 / GitHub Release v0.4.1 tarball 并更新 web profile 依赖；3) 进入 v0.5.0 阶段（跨会话端到端协同、诊断/自检等，见 `DshUseKimi\方案-v0.5.md`）。
 技能：无
-最后决定：ACP（`kimi acp` 子进程）为主通道，KAP 仅可选的只读额度来源且不自动拉起 `kimi web`；不暴露审批工具（审批只走同源面板路由 `POST /kimi/api/permissions/:id/resolve`）；主 Agent 工具 5 个：`kimi_handoff`/`kimi_status`/`kimi_wait`/`kimi_cancel`/`kimi_usage`（`kimi_followup` 延后 v0.4.1，面板底部输入已可追问）；默认模式显式 `session/set_mode('default')` 并回读，不一致 fail closed，`auto`/`yolo` 仅用户明确切换；线程/任务存 `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`，设置存 `~/.dsh/dsh-use-kimi/settings.json`（`DSH_USE_KIMI_HOME` 可覆盖，旧 KAP 键忽略）；`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`（右侧栏 tab 为 0.4 API，不做旧版降级）；自实现 ACP 客户端保持零第三方依赖，客户端无 JSX 无构建；移除 v0.2.x KAP 会话浏览/WS/自动拉起/KAP 工具，不做 DSH MCP 转发给 Kimi。
-更新日期：2026-12-31
+最后决定：ACP（`kimi acp` 子进程）为主通道，KAP 仅可选的只读额度来源且不自动拉起 `kimi web`；不暴露审批工具（审批只走同源面板路由 `POST /kimi/api/permissions/:id/resolve`）；主 Agent 工具 6 个：`kimi_handoff`/`kimi_followup`/`kimi_status`/`kimi_wait`/`kimi_cancel`/`kimi_usage`；默认模式显式 `session/set_mode('default')` 并回读，不一致 fail closed，`auto`/`yolo` 仅用户明确切换；线程配置在线切换需逐项回读、部分失败回滚，忙碌/离线仅存期望值下次生效；线程/任务存 `~/.dsh/dsh-use-kimi/threads/<dshSessionId>.json`，设置存 `~/.dsh/dsh-use-kimi/settings.json`（`DSH_USE_KIMI_HOME` 可覆盖，旧 KAP 键忽略）；`engines.dsh = ">=0.4.0-rc.2 <0.5.0-0"`（右侧栏 tab 为 0.4 API，不做旧版降级）；自实现 ACP 客户端保持零第三方依赖，客户端无 JSX 无构建；移除 v0.2.x KAP 会话浏览/WS/自动拉起/KAP 工具，不做 DSH MCP 转发给 Kimi。
+更新日期：2027-01-01
+
+## 当前状态（0.4.1，未提交）
+
+- v0.4.1 改动（相对 `44af76f`）：`lib/threads.js`（工具轨迹详情/乱序合并/截断预算、`rootTaskId`/`revision`/`resendOf`、输入更新保留原 rawInput）、`lib/manager.js`（`kimi_followup` 同线程追加与排队、`updateThreadConfig` 在线事务/回读/回滚/忙碌只存期望值、`taskView` 增补字段、`resendTask` revision）、`lib/routes.js`（`fail()` 透传 `err.details`）、`lib/tools.js`（六工具，`kimi_handoff` 去 `kind`，`kimi_followup` 新工具，`kimi_status` 更完整）、`client.js`（工具详情展开+复制、配置实际/待生效/回滚提示、重发/尝试标签、评审者标注）、`tests/*`（新增 5 项，共 33 项）、`package.json`（0.4.1）、README/README.en/docs/CHANGELOG/COMPATIBILITY 同步。
+- 验证：`npm test` 33/33（10.0s，2027-01-01 00:20）；`node --check` 通过。v0.4.1 UI 改动仅源码契约测试，未在真实浏览器逐项点验。
+- 下一步：提交 v0.4.1 → 交 Kimi 评审 → 通过后发布/更新 profile → 进入 v0.5.0（跨会话端到端协同、诊断/自检、安装/升级引导，按 `方案-v0.5.md`）。
 
 ## 当前状态（0.4.0）
 
