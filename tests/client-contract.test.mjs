@@ -55,3 +55,19 @@ test('the Kimi panel is discoverable from the right-sidebar guide', () => {
     assert.equal(source.split(key).length - 1, 2, `${key} must exist in both zh and en dictionaries`)
   }
 })
+
+test('diagnostics UI: self-check strings are localized, wired to the API, and theme-only', () => {
+  for (const key of [
+    "'label.selfcheck':", "'btn.selfcheck':", "'btn.copyReport':",
+    "'selfcheck.status.ok':", "'selfcheck.status.warn':", "'selfcheck.status.fail':", "'selfcheck.status.unknown':",
+  ]) {
+    assert.equal(source.split(key).length - 1, 2, `${key} must exist in both zh and en dictionaries`)
+  }
+  assert.match(source, /const doSelfcheck = useCallback\(async \(\) => \{[\s\S]{0,500}?\/selfcheck/u)
+  assert.match(source, /const copySelfcheck = useCallback/u)
+  assert.match(source, /scReport/u)
+  // The self-check block must use DSH theme variables only (no literal hex colors).
+  const block = source.split('\n').filter((line) => /^\.duk-(selfcheck|sc-)/u.test(line)).join('\n')
+  assert.ok(block.length > 300)
+  assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/u)
+})

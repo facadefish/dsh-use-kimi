@@ -75,6 +75,12 @@ test('plugin apply registers routes + six tools, serves /kimi/api/state, and run
     assert.equal(state.dshSessionId, 'dsh-sess-1')
     assert.deepEqual(state.threads, [])
 
+    const selfcheck = await fetch(`${base}/kimi/api/selfcheck`).then((r) => r.json())
+    assert.equal(selfcheck.ok, true)
+    assert.equal(selfcheck.report.checks.length, 7)
+    assert.ok(selfcheck.report.checks.some((c) => c.id === 'kimiVersion' && c.status === 'ok'))
+    assert.ok(selfcheck.report.checks.some((c) => c.id === 'settingsDir' && c.status === 'ok'))
+
     const handoff = tools.find((t) => t.name === 'kimi_handoff')
     const out = await handoff.execute({ prompt: '请评审方案正文', title: '冒烟测试', wait: 30 }, { agent: { id: 'dsh-sess-1' } })
     assert.equal(out.timedOut, false)

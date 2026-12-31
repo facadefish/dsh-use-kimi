@@ -56,6 +56,7 @@ DSH 主 Agent 在关键节点需要一个”副评审”：把方案或成果交
 | 审批卡 | 按 ACP `session/request_permission` 的 `toolCall` 字段展示命令、文件变更、路径；按钮按 `options[].kind` 生成并回传原始 `optionId` |
 | 安全默认 | 新会话先用 `session/set_mode` 设为 `default`（手动审批）并回读校验；`auto`/`yolo` 只能由用户明确切换 |
 | 用量条 | 只读访问本机运行中的 `kimi web` 的 OAuth 接口；未运行/未登录显示不可用，不自动拉起进程 |
+| 诊断与自检 | 面板设置区一键运行 7 项只读检查（Kimi 版本、ACP 初始化、登录/额度、设置文件、DSH profile），只展示本地报告，不写文件、不记录 token |
 | 自动展开 | 主 Agent 提交任务时，如果当前正看着该 DSH 会话，右侧面板自动打开并定位到最新任务 |
 
 <a id="quickstart"></a>

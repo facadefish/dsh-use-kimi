@@ -517,3 +517,57 @@ test('S3 round 4: normalizeStore strips legacy Chinese omission copy and back-fi
   threads.normalizeStore(store)
   assert.equal(JSON.stringify({ store }), again, 'normalization must be idempotent')
 })
+
+test('S3 round 5: normalizeStore applies the same legacy migration to thread.background.tools', () => {
+  const store = threads.createEmptyStore('sess-s3-bg-legacy')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  th.background = {
+    resultText: '', thinkingText: '', plan: null, usage: null, messageIds: [], updatedAt: null,
+    evictedTools: [
+      { toolCallId: 'bg-live', status: 'in_progress' },
+      { toolCallId: 'bg-done', status: 'completed' },
+    ],
+    tools: [
+      {
+        toolCallId: 'bg-huge', title: 'Read', kind: 'fetch', status: 'completed',
+        content: [{ type: 'mystery', huge: 'x'.repeat(threads.MAX_TOOL_CONTENT_JSON + 2000) }],
+        contentText: 'old preview\n…（较旧工具详情已省略）', truncated: true, omittedDetail: true,
+      },
+      {
+        toolCallId: 'omitted', title: '…（已省略 9 个较早工具）', kind: 'omitted', status: 'completed',
+        truncated: true, omitted: true, omittedDetail: true, rawInputText: '', contentText: '', content: [],
+      },
+    ],
+  }
+  threads.normalizeStore(store)
+  const bg = th.background.tools
+  const huge = bg.find((t) => t.toolCallId === 'bg-huge')
+  assert.ok(JSON.stringify(huge.content).length <= threads.MAX_TOOL_CONTENT_JSON)
+  assert.ok(!String(huge.contentText || '').includes('较旧工具详情已省略'))
+  const marker = bg.find((t) => t.kind === 'omitted')
+  assert.equal(marker.title, '')
+  assert.equal(marker.omittedCount, 9)
+  assert.deepEqual(th.background.evictedTools.map((e) => e.toolCallId), ['bg-done'])
+  const snapshot = JSON.stringify(store)
+  threads.normalizeStore(store)
+  assert.equal(JSON.stringify(store), snapshot, 'background migration must be idempotent')
+})
+
+test('S3 round 5: normal tool text ending with the legacy phrase is preserved verbatim', () => {
+  const store = threads.createEmptyStore('sess-s3-normal-phrase')
+  const th = threads.createThread(store, { title: 't', cwd: work })
+  const task = threads.createTask(th, { prompt: 'p', title: 'p' })
+  task.status = 'completed'
+  const normal = {
+    toolCallId: 'normal', title: 'Bash', kind: 'execute', status: 'completed',
+    rawInputText: 'echo "…（较旧工具详情已省略）"',
+    content: [{ type: 'content', content: { type: 'text', text: '合法输出' } }],
+    contentText: '合法输出\n…（较旧工具详情已省略）',
+    truncated: false, omittedDetail: false,
+  }
+  task.tools = [normal]
+  const before = JSON.parse(JSON.stringify(task.tools))
+  threads.normalizeStore(store)
+  assert.deepEqual(task.tools[0].contentText, before[0].contentText)
+  assert.equal(task.tools[0].omittedDetail, false)
+})

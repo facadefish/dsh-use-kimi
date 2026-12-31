@@ -2,6 +2,20 @@
 
 遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 0.5.0 — 未发布（开发中）
+
+完整版第一阶段：诊断与自检（B1，Windows 环境下另含 ACP 进程核验）。
+
+### 新增
+
+- **`GET /kimi/api/selfcheck` 只读诊断**：一次返回 7 项检查——`kimiVersion`（`kimi --version`）、`acpInitialize`（临时 `kimi acp` 只做 `initialize`，不建会话、不 prompt）、`acpLogin`（按凭据文件判断，不冒认登录成功）、`kapLogin` / `kapUsage`（经本机 `kimi web` 的只读 OAuth 接口）、`settingsDir`（`settings.json` 可解析）、`dshProfile`（当前 DSH profile/运行时版本）。每项返回 `ok`/`warn`/`fail`/`unknown` 与可读说明；整体 `ok` 仅表示没有 `fail`。
+- **面板「诊断与自检」**：设置区底部一键运行、逐项状态圆点与说明、复制完整 JSON 报告；结果只在本地展示，不上传。
+- **只读与保密保证**：自检不创建 `settings` 目录、不改写 `settings.json`、不拉起 `kimi web`；报告不含 token、凭据内容或 Authorization 头（`tests/selfcheck.test.mjs` 覆盖）。
+
+### 验证状态
+
+- `npm test` 57/57 通过（新增 `tests/selfcheck.test.mjs` 4 项与客户端/路由契约 1 项）。
+
 ## 0.4.1 — 2027-01-01
 
 协同体验补全版（按 v0.5 方案「v0.4.1 阶段」实现，零新增 DSH API 依赖）。

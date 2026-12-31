@@ -158,6 +158,24 @@ window.__ModuleLoader__.load({
       'composer.newThread': '新线程',
       'msg.settingsSaved': '设置已保存',
       'msg.confirmDelete': '删除该协同线程及其本地任务记录？（不会删除 Kimi 自己的会话文件）',
+      'label.selfcheck': '诊断与自检',
+      'btn.selfcheck': '运行自检',
+      'btn.copyReport': '复制报告',
+      'label.selfcheck.running': '自检中…',
+      'label.selfcheck.empty': '尚未运行自检',
+      'label.selfcheck.checkedAt': '检查时间',
+      'label.selfcheck.failed': '自检请求失败：',
+      'selfcheck.status.ok': '通过',
+      'selfcheck.status.warn': '注意',
+      'selfcheck.status.fail': '失败',
+      'selfcheck.status.unknown': '未验证',
+      'selfcheck.title.kimiVersion': 'Kimi 版本',
+      'selfcheck.title.acpInitialize': 'ACP 初始化',
+      'selfcheck.title.acpLogin': 'ACP 登录状态',
+      'selfcheck.title.kapLogin': 'KAP 登录状态',
+      'selfcheck.title.kapUsage': 'KAP 用量',
+      'selfcheck.title.settingsDir': '设置目录',
+      'selfcheck.title.dshProfile': 'DSH 版本 / profile',
     }
     const EN = {
       'tab.title': 'Kimi',
@@ -288,6 +306,24 @@ window.__ModuleLoader__.load({
       'composer.newThread': 'New thread',
       'msg.settingsSaved': 'Settings saved',
       'msg.confirmDelete': 'Delete this collaboration thread and its local task records? (Kimi session files are kept.)',
+      'label.selfcheck': 'Diagnostics',
+      'btn.selfcheck': 'Run self-check',
+      'btn.copyReport': 'Copy report',
+      'label.selfcheck.running': 'Running…',
+      'label.selfcheck.empty': 'Not run yet',
+      'label.selfcheck.checkedAt': 'Checked at',
+      'label.selfcheck.failed': 'Self-check request failed: ',
+      'selfcheck.status.ok': 'OK',
+      'selfcheck.status.warn': 'Warning',
+      'selfcheck.status.fail': 'Failed',
+      'selfcheck.status.unknown': 'Unverified',
+      'selfcheck.title.kimiVersion': 'Kimi version',
+      'selfcheck.title.acpInitialize': 'ACP initialize',
+      'selfcheck.title.acpLogin': 'ACP login',
+      'selfcheck.title.kapLogin': 'KAP login',
+      'selfcheck.title.kapUsage': 'KAP usage',
+      'selfcheck.title.settingsDir': 'Settings directory',
+      'selfcheck.title.dshProfile': 'DSH version / profile',
     }
 
     // ---------------------------------------------------------------- helpers
@@ -498,6 +534,18 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-bg-layer-2, #262626); border: 1px solid var(--dsw-alias-border-l1, #3a3a3a); }
 .duk-toast.err { border-color: var(--dsw-alias-state-error-primary, #e55353); color: var(--dsw-alias-state-error-primary, #e55353); }
 .duk-settings { border-bottom: 1px solid var(--dsw-alias-border-l1, #333); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--dsw-alias-bg-layer-1, #1f1f1f); }
+.duk-selfcheck { border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 6px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.duk-selfcheck-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+.duk-selfcheck-item { display: flex; gap: 6px; align-items: flex-start; }
+.duk-sc-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; flex: none; background: var(--dsw-alias-label-secondary); }
+.duk-sc-dot.ok { background: var(--dsw-alias-state-success-primary); }
+.duk-sc-dot.warn { background: var(--dsw-alias-state-warn-primary); }
+.duk-sc-dot.fail { background: var(--dsw-alias-state-error-primary); }
+.duk-sc-dot.unknown { background: var(--dsw-alias-label-secondary); }
+.duk-sc-body { min-width: 0; flex: 1; }
+.duk-sc-title { font-weight: 600; }
+.duk-sc-summary { color: var(--dsw-alias-label-secondary); word-break: break-word; }
+.duk-sc-detail { color: var(--dsw-alias-label-secondary); font-size: 11px; word-break: break-word; }
 .duk-field { display: flex; flex-direction: column; gap: 2px; }
 .duk-field > label { font-size: 10px; color: var(--dsw-alias-label-secondary, #999); }
 .duk-empty { color: var(--dsw-alias-label-secondary, #999); padding: 14px 4px; text-align: center; font-size: 12px; }
@@ -768,6 +816,9 @@ window.__ModuleLoader__.load({
       const [settingsDraft, setSettingsDraft] = useState(null)
       const [configHint, setConfigHint] = useState(null)
       const [activeReviewer, setActiveReviewer] = useState('kimi')
+      const [scReport, setScReport] = useState(null)
+      const [scRunning, setScRunning] = useState(false)
+      const [scError, setScError] = useState(null)
       const listRef = useRef(null)
       const stickRef = useRef(true)
       const toastTimer = useRef(null)
@@ -1142,6 +1193,28 @@ window.__ModuleLoader__.load({
         setShowSettings((v) => !v)
       }, [settings])
 
+      const doSelfcheck = useCallback(async () => {
+        setScRunning(true)
+        setScError(null)
+        try {
+          const data = await apiGet('/selfcheck')
+          if (data && data.report) setScReport(data.report)
+          else setScError(`${tt('label.selfcheck.failed', '自检请求失败：')}${tt('label.config.unknownReason', '未知原因')}`)
+        } catch (err) {
+          setScError(`${tt('label.selfcheck.failed', '自检请求失败：')}${err && err.message ? err.message : err}`)
+        } finally {
+          setScRunning(false)
+        }
+      }, [tt])
+
+      const copySelfcheck = useCallback(() => {
+        if (!scReport) return
+        copyText(JSON.stringify(scReport, null, 2)).then((ok) => {
+          if (ok) flash(tt('msg.copied', '已复制到剪贴板'))
+          else flash(tt('msg.copyFailed', '复制失败'), true)
+        })
+      }, [scReport, flash, tt])
+
       // ---- render ----
       if (!sid) {
         return h('div', { className: 'duk-root' },
@@ -1230,6 +1303,30 @@ window.__ModuleLoader__.load({
             h('div', { className: 'duk-row' },
               h('button', { className: 'duk-btn duk-primary', disabled: Boolean(busy), onClick: doSaveSettings }, tt('btn.save', '保存设置')),
               h('button', { className: 'duk-btn', onClick: () => setShowSettings(false) }, tt('btn.cancelEdit', '取消')),
+            ),
+            h('div', { className: 'duk-selfcheck' },
+              h('div', { className: 'duk-section-label' }, tt('label.selfcheck', '诊断与自检')),
+              h('div', { className: 'duk-row' },
+                h('button', { className: 'duk-btn', disabled: scRunning, onClick: doSelfcheck },
+                  scRunning ? tt('label.selfcheck.running', '自检中…') : tt('btn.selfcheck', '运行自检')),
+                scReport
+                  ? h('button', { className: 'duk-btn', onClick: copySelfcheck }, tt('btn.copyReport', '复制报告'))
+                  : null,
+              ),
+              scError ? h('div', { className: 'duk-config-hint err' }, scError) : null,
+              scReport
+                ? h('div', { className: 'duk-selfcheck-list' },
+                    h('div', { className: 'duk-muted' }, `${tt('label.selfcheck.checkedAt', '检查时间')}: ${fmtClock(scReport.checkedAt)} · v${scReport.pluginVersion || '?'}`),
+                    (scReport.checks || []).map((c) => h('div', { key: c.id, className: 'duk-selfcheck-item' },
+                      h('span', { className: `duk-sc-dot ${c.status || 'unknown'}` }),
+                      h('div', { className: 'duk-sc-body' },
+                        h('div', { className: 'duk-sc-title' }, `${tt(`selfcheck.title.${c.id}`, c.title || c.id)} · ${tt(`selfcheck.status.${c.status}`, c.status || 'unknown')}`),
+                        h('div', { className: 'duk-sc-summary' }, c.summary || ''),
+                        c.detail ? h('div', { className: 'duk-sc-detail' }, c.detail) : null,
+                      ),
+                    )),
+                  )
+                : h('div', { className: 'duk-muted' }, tt('label.selfcheck.empty', '尚未运行自检')),
             ),
           )
         : null

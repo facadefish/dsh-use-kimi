@@ -54,6 +54,7 @@ This plugin brings that loop into DSH:
 | Approval card | Renders `toolCall` fields (command, file changes, paths) from `session/request_permission`; buttons follow `options[].kind` and send back the original `optionId` |
 | Safe default | New sessions are explicitly set to `default` (manual approval) via `session/set_mode` and read back; `auto`/`yolo` only when the user switches explicitly |
 | Usage strip | Read-only access to the local running `kimi web` OAuth endpoint; unavailable when not running/logged in; never auto-starts `kimi web` |
+| Diagnostics | One-click, 7-check read-only self-check in Settings (Kimi version, ACP initialize, login/quota, settings file, DSH profile); local report only, never writes files or records tokens |
 | Auto-open | When the main agent submits a task and you are viewing that DSH session, the right panel opens and focuses the latest task |
 
 <a id="quickstart"></a>

@@ -15,7 +15,17 @@
 import readline from 'node:readline'
 import fs from 'node:fs'
 
+// The self-check runs `<kimi> --version` (read-only). Keep the fake executable usable for
+// both the version probe and the ACP server role.
+if (process.argv.includes('--version')) {
+  process.stdout.write('kimi 0.0.0-fake (dsh-use-kimi test fake)\n')
+  process.exit(0)
+}
+
 const env = process.env
+if (env.FAKE_PID_FILE) {
+  try { fs.writeFileSync(env.FAKE_PID_FILE, String(process.pid)) } catch { /* ignore */ }
+}
 const sessions = new Map()
 let nextSession = 1
 let nextReq = 1
