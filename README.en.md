@@ -50,7 +50,7 @@ This plugin brings that loop into DSH:
 | :--- | :--- |
 | ACP child process | One `kimi acp` per thread on demand, JSON-RPC over stdio; idle reclamation; process tree ended on stop/uninstall |
 | Threads & task list | Multiple threads per DSH session (create/rename/delete); tasks record prompt, thinking, tool trace, result and status |
-| Right panel | Header: connection dot, usage bar, model/thinking/mode selects, settings; body: task-card timeline; footer: direct message/follow-up input |
+| Right panel | Header: connection dot, usage bar, reviewer row (separate static seam; Kimi Code only), thread switcher, model/thinking/mode selects, settings; body: task-card timeline; footer: direct message/follow-up input |
 | Approval card | Renders `toolCall` fields (command, file changes, paths) from `session/request_permission`; buttons follow `options[].kind` and send back the original `optionId` |
 | Safe default | New sessions are explicitly set to `default` (manual approval) via `session/set_mode` and read back; `auto`/`yolo` only when the user switches explicitly |
 | Usage strip | Read-only access to the local running `kimi web` OAuth endpoint; unavailable when not running/logged in; never auto-starts `kimi web` |
@@ -107,7 +107,7 @@ All tools are bound to the calling DSH session (`exec.agent.id`) and only see th
 | :--- | :--- | :--- |
 | `kimi_handoff` | Submit a review/verification task to Kimi in the current thread (always creates a new handoff task) | `prompt` (required), `title`, `context`, `model`, `thinking`, `wait` (seconds, default 0, max 900) |
 | `kimi_followup` | Append a follow-up to the SAME thread / ACP session as an existing task; never creates a thread and cannot override model/thinking/mode; when the thread is busy the follow-up is queued and returns `busy`/`queuePosition` | `taskId` (required), `prompt` (required), `title`, `wait` (seconds, default 0, max 900) |
-| `kimi_status` | Non-blocking status of one task, or recent tasks of the current thread | `taskId`, `limit` |
+| `kimi_status` | Non-blocking status of one task, or recent tasks of the current thread | `taskId`, `limit` (default 5, max 50) |
 | `kimi_wait` | Wait for a task to finish and return its result; **a timeout is reported as still waiting, not a failure** | `taskId`, `timeoutSeconds` (seconds, default 300, max 900) |
 | `kimi_cancel` | Cancel the current turn of a task (`session/cancel`), without killing the process or deleting the thread | `taskId` |
 | `kimi_usage` | Read-only quota/usage/reset time/pressure/suggestion | none |

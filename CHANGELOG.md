@@ -8,21 +8,22 @@
 
 ### 新增
 
-- **`kimi_followup` 工具**（第 6 个模型工具）：在同一条 Kimi 线程追加任务/追问（保留上下文），不换线程；参数 `prompt`、`title?`；只向调用方当前 DSH 会话自己的线程追加，跨会话拒绝；忙碌时如实返回 `queued` 与 `busy`，不取消在跑任务。`kimi_handoff` 不再有 `kind` 参数（`followup` 走独立工具）。
+- **`kimi_followup` 工具**（第 6 个模型工具）：在同一条 Kimi 线程追加任务/追问（保留上下文），不换线程；参数 `taskId`（必填）、`prompt`（必填）、`title`、`wait`（秒，默认 0，上限 900）；只向调用方当前 DSH 会话自己的线程追加，跨会话拒绝；忙碌时如实返回 `queued`、`busy`、`blockedByTaskId`、`queuePosition`，不取消在跑任务。`kimi_handoff` 不再有 `kind` 参数（`followup` 走独立工具）。
 - **线程配置运行时切换**：`updateThreadConfig` 在 Kimi 会话在线且空闲时调用 `session/set_config_option` 立即生效并逐项回读校验，未知模型/不支持的思考档拒绝并保持原配置；部分生效时自动回滚到切换前的实际值，失败详情含 `expected`/`actual`/`rollback`（`lib/routes.js` 的 `fail()` 透传 `err.details`）。会话忙碌或离线时只保存期望值，在下次任务启动时应用；面板分别显示「实际生效」与「待生效（下一次任务应用）」。
-- **工具轨迹详情**：任务按 `toolCallId` 合并乱序的 `tool_call` / `tool_call_update`（含先 update 后 call），保留命令/路径等输入、状态、输出摘录与位置；`rawInput` 超长截断（单工具原始输入 16000、内容 8000、content JSON 32000、单任务工具总计 160000 字符，超出清空最早工具输出并标记截断）。面板工具行可展开看详情并复制。
+- **工具轨迹详情**：任务按 `toolCallId` 合并乱序的 `tool_call` / `tool_call_update`（含先 update 后 call），已结束的工具不会被迟到的 `pending` 降级；保留命令/路径等输入、状态、输出摘录与位置；`rawInput` 超长截断（单工具原始输入 16000、内容 8000、content JSON 32000、单任务工具总计 160000 字符；超出时从最早的工具起清空详情并标记「较旧工具详情已省略」，被整体省略的旧工具聚合成一条计数标记；之后仅改状态的更新不会抹掉省略标记）。面板工具行可展开看详情并复制；任何预算清理都会广播完整工具列表。
 - **重发/重试元数据**：重发任务带 `resendOf`、`rootTaskId`、`revision`（同根递增），面板与工具视图显示 `#N`、`r`、`重发自 #m` 标签。
-- **`kimi_status` 更完整**：返回当前线程所有任务摘要（含 `attempt`/`rootTaskId`/`revision`/`resendOf`/队列信息）。
+- **`kimi_status` 更完整**：不传 `taskId` 时返回当前线程最近任务摘要（`limit` 默认 5、上限 50），含 `attempt`/`rootTaskId`/`revision`/`resendOf`/队列信息。
 
 ### 修复 / 调整
 
 - `kimi_handoff` 移除 `kind` 参数（`followup` 由新工具承担），避免“换线程追问”的语义混乱。
-- 面板配置失败提示升级为：期望 → 实际 → 是否已回滚（`已回滚到切换前`/`回滚失败`）；面板用量区标注「评审者：Kimi Code（单评审者）」。
-- `kimi_followup` 与面板追问统一走 `submitTask`（`kind:'handoff'`、`source:'panel'|'agent'`），在线程内按到达顺序排队。
+- 面板配置失败提示升级为：期望 → 实际 → 是否已回滚（`已回滚到切换前`/`回滚失败`）；用量条下方新增独立的「评审者」行（单评审者 Kimi Code 标签），与线程切换标签、配置区分离。
+- 面板追问在有活动线程时以 `kind:'followup'` 提交（无线程时 `handoff`），与 `kimi_followup` 同样走 `submitTask` 在线程内按到达顺序排队。
+- 客户端剩余硬编码中文全部改走 locale 词典（`ZH`/`EN` key 完全一致），时间/压力/审批按钮/工具提示/错误提示均支持中英切换；配置错误提示改用主题错误色变量。
 
 ### 验证状态
 
-- `npm test` 33/33 通过（含新增 5 项：followup 同线程/隔离、重发 revision、配置在线切换 + 未知模型拒绝 + 部分失败回滚、忙碌只存期望值、工具轨迹合并/截断/预算）；`docs/COMPATIBILITY.md` 已补 v0.4.1 段。v0.4.1 的面板 UI 改动未重新在真实浏览器逐项点验（有客户端源码契约测试）。
+- `npm test` 40/40 通过（含 33 项之后的 7 项复审回归：工具模型侧渲染暴露队列/忙碌/超时、终态粘住与迟到 pending、未知内容类型下的预算硬上限与 `tools` 广播、旧 `resendOf` 链合并为 `rootTaskId`/`revision` 家族、评审者行独立静态 seam 且配置区无评审者、中英词典对齐与主题色变量）；`docs/COMPATIBILITY.md` 已补 v0.4.1 段。v0.4.1 的面板 UI 改动未重新在真实浏览器逐项点验（有客户端源码契约测试）。
 
 ## 0.4.0 — 2026-12-31
 

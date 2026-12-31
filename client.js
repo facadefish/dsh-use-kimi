@@ -23,6 +23,10 @@ window.__ModuleLoader__.load({
     const TAB_ID = 'dsh-use-kimi'
     const TAB_KIND = 'kimi-collaboration'
     const ACTIVE = { queued: true, running: true, waiting_permission: true, completed: false, failed: false, cancelled: false, interrupted: false }
+    // Static reviewer tabs (Kimi review S5). The row is independent from the thread chips
+    // row; only the built-in Kimi reviewer exists in this version, so selecting a tab
+    // changes nothing about routing/approval — it is the reserved seam for later reviewers.
+    const REVIEWERS = [{ id: 'kimi', labelKey: 'reviewer.kimi' }]
 
     // ---------------------------------------------------------------- dictionaries
     const ZH = {
@@ -98,6 +102,59 @@ window.__ModuleLoader__.load({
       'status.cancelled': '已停止',
       'status.interrupted': '已中断',
       'time.justNow': '刚刚',
+      'time.seconds': '{n} 秒',
+      'time.minutes': '{n} 分 {s} 秒',
+      'time.hours': '{n} 小时 {m} 分',
+      'time.resetSoon': '即将重置',
+      'time.resetMinutes': '{n} 分钟后重置',
+      'time.resetHours': '{n} 小时 {m} 分后重置',
+      'label.usage.pressure': '压力',
+      'label.usage.pressure.ample': '宽松',
+      'label.usage.pressure.normal': '正常',
+      'label.usage.pressure.tight': '偏紧',
+      'label.usage.pressure.critical': '告急',
+      'label.usage.pressure.unknown': '未知',
+      'btn.approveOnce': '允许一次',
+      'btn.approveAlways': '总是允许',
+      'btn.rejectOnce': '拒绝',
+      'btn.rejectAlways': '总是拒绝',
+      'btn.detail': '详情',
+      'btn.collapse': '收起',
+      'btn.expand': '展开',
+      'btn.expandFull': '展开全文',
+      'label.permission.defaultTitle': 'Kimi 请求执行操作',
+      'label.tool.input': '输入',
+      'label.tool.output': '输出',
+      'label.tool.locations': '位置',
+      'label.tool.omitted': '（较旧工具详情已省略）',
+      'label.truncated': '（已截断）',
+      'label.resendRevision': '重发',
+      'label.resendRoot': '原任务',
+      'label.attempt': '第 {n} 次执行',
+      'label.edit.resendHint': '发送后生成新的任务记录，不修改历史',
+      'label.stopReason': '结束原因',
+      'label.contextUsage': '上下文',
+      'label.config.actual': '实际生效',
+      'label.config.pending': '待生效（下一次任务应用）',
+      'label.config.offline': '未连接',
+      'label.config.unknown': '未知',
+      'label.config.valueDefault': '（默认）',
+      'label.config.failed': '切换失败',
+      'label.config.expected': '期望',
+      'label.config.rollback': '回滚',
+      'label.config.rollback.restored': '已恢复到切换前的实际值',
+      'label.config.rollback.failed': '恢复失败',
+      'label.config.rollback.untouched': '未改动任何实际配置',
+      'label.config.unknownReason': '未知原因',
+      'label.acp.connected': '已接 Kimi 会话',
+      'label.acp.disconnected': '未接 Kimi 会话',
+      'reviewer.row': '评审者',
+      'reviewer.kimi': 'Kimi Code',
+      'reviewer.single': '单评审者',
+      'reviewer.hint': '当前版本仅内置 Kimi 评审者；多评审者将在后续版本提供。',
+      'composer.newThread': '新线程',
+      'msg.settingsSaved': '设置已保存',
+      'msg.confirmDelete': '删除该协同线程及其本地任务记录？（不会删除 Kimi 自己的会话文件）',
     }
     const EN = {
       'tab.title': 'Kimi',
@@ -172,6 +229,59 @@ window.__ModuleLoader__.load({
       'status.cancelled': 'Stopped',
       'status.interrupted': 'Interrupted',
       'time.justNow': 'just now',
+      'time.seconds': '{n}s',
+      'time.minutes': '{n}m {s}s',
+      'time.hours': '{n}h {m}m',
+      'time.resetSoon': 'Resetting soon',
+      'time.resetMinutes': 'Resets in {n}m',
+      'time.resetHours': 'Resets in {n}h {m}m',
+      'label.usage.pressure': 'Pressure',
+      'label.usage.pressure.ample': 'Ample',
+      'label.usage.pressure.normal': 'Normal',
+      'label.usage.pressure.tight': 'Tight',
+      'label.usage.pressure.critical': 'Critical',
+      'label.usage.pressure.unknown': 'Unknown',
+      'btn.approveOnce': 'Approve once',
+      'btn.approveAlways': 'Approve for this session',
+      'btn.rejectOnce': 'Reject',
+      'btn.rejectAlways': 'Always reject',
+      'btn.detail': 'Details',
+      'btn.collapse': 'Collapse',
+      'btn.expand': 'Show',
+      'btn.expandFull': 'Show all',
+      'label.permission.defaultTitle': 'Kimi requests an operation',
+      'label.tool.input': 'Input',
+      'label.tool.output': 'Output',
+      'label.tool.locations': 'Locations',
+      'label.tool.omitted': ' (older tool details omitted)',
+      'label.truncated': ' (truncated)',
+      'label.resendRevision': 'Resend',
+      'label.resendRoot': 'Root task',
+      'label.attempt': 'Attempt {n}',
+      'label.edit.resendHint': 'Creates a new task record; history stays unchanged',
+      'label.stopReason': 'Stop reason',
+      'label.contextUsage': 'Context',
+      'label.config.actual': 'In effect',
+      'label.config.pending': 'Pending (applies on next task)',
+      'label.config.offline': 'offline',
+      'label.config.unknown': 'unknown',
+      'label.config.valueDefault': '(default)',
+      'label.config.failed': 'Config switch failed',
+      'label.config.expected': 'Expected',
+      'label.config.rollback': 'Rollback',
+      'label.config.rollback.restored': 'Restored the previous effective values',
+      'label.config.rollback.failed': 'Rollback failed',
+      'label.config.rollback.untouched': 'No effective config was changed',
+      'label.config.unknownReason': 'unknown reason',
+      'label.acp.connected': 'Kimi session attached',
+      'label.acp.disconnected': 'No Kimi session',
+      'reviewer.row': 'Reviewer',
+      'reviewer.kimi': 'Kimi Code',
+      'reviewer.single': 'Single reviewer',
+      'reviewer.hint': 'Only the built-in Kimi reviewer exists in this version; more reviewers will come later.',
+      'composer.newThread': 'New thread',
+      'msg.settingsSaved': 'Settings saved',
+      'msg.confirmDelete': 'Delete this collaboration thread and its local task records? (Kimi session files are kept.)',
     }
 
     // ---------------------------------------------------------------- helpers
@@ -235,16 +345,16 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function fmtDuration(startIso, endIso, nowMs) {
+    function fmtDuration(startIso, endIso, nowMs, tt) {
       if (!startIso) return ''
       const s = Math.max(0, Math.round(((endIso ? Date.parse(endIso) : nowMs) - Date.parse(startIso)) / 1000))
       if (!Number.isFinite(s)) return ''
-      if (s < 60) return `${s} 秒`
+      if (s < 60) return tt('time.seconds', '{n} 秒').replace('{n}', String(s))
       const m = Math.floor(s / 60)
       const r = s % 60
-      if (m < 60) return `${m} 分 ${r} 秒`
+      if (m < 60) return tt('time.minutes', '{n} 分 {s} 秒').replace('{n}', String(m)).replace('{s}', String(r))
       const hh = Math.floor(m / 60)
-      return `${hh} 小时 ${m % 60} 分`
+      return tt('time.hours', '{n} 小时 {m} 分').replace('{n}', String(hh)).replace('{m}', String(m % 60))
     }
 
     function fmtReset(iso, tt) {
@@ -252,11 +362,11 @@ window.__ModuleLoader__.load({
       const t = Date.parse(iso)
       if (!Number.isFinite(t)) return String(iso)
       const diffMs = t - Date.now()
-      if (diffMs <= 0) return '即将重置'
+      if (diffMs <= 0) return tt('time.resetSoon', '即将重置')
       const mins = Math.round(diffMs / 60000)
-      if (mins < 60) return `${mins} 分钟后重置`
+      if (mins < 60) return tt('time.resetMinutes', '{n} 分钟后重置').replace('{n}', String(mins))
       const hrs = Math.floor(mins / 60)
-      return `${hrs} 小时 ${mins % 60} 分后重置`
+      return tt('time.resetHours', '{n} 小时 {m} 分后重置').replace('{n}', String(hrs)).replace('{m}', String(mins % 60))
     }
 
     function pct(ratio) {
@@ -339,6 +449,9 @@ window.__ModuleLoader__.load({
 .duk-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l1, #3a3a3a); cursor: pointer; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
 .duk-chip.active { border-color: var(--dsw-alias-brand-primary, #5b8cff); background: var(--dsw-alias-bg-layer-2, #262626); }
 .duk-config { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--dsw-alias-border-l1, #333); }
+.duk-reviewers { display: flex; align-items: center; gap: 6px; padding: 4px 10px 0; border-bottom: 1px solid var(--dsw-alias-border-l1, #333); }
+.duk-reviewer-tab { background: none; border: none; border-bottom: 2px solid transparent; color: var(--dsw-alias-label-secondary, #999); cursor: pointer; padding: 4px 8px; font-size: 12px; }
+.duk-reviewer-tab.active { color: var(--dsw-alias-label-primary, #eee); border-bottom-color: var(--dsw-alias-brand-primary, #5b8cff); }
 .duk-select, .duk-input, .duk-textarea { background: var(--dsw-alias-bg-layer-2, #242424); color: var(--dsw-alias-label-primary, #e6e6e6);
   border: 1px solid var(--dsw-alias-border-l1, #3a3a3a); border-radius: 6px; font-size: 11px; padding: 3px 6px; font-family: inherit; }
 .duk-select { max-width: 130px; }
@@ -369,7 +482,8 @@ window.__ModuleLoader__.load({
 .duk-tool-head { display: flex; align-items: center; gap: 6px; font-size: 11px; }
 .duk-tool-detail { margin: 0; padding: 6px 8px; font-size: 11px; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
 .duk-config-hint { font-size: 11px; color: var(--dsw-alias-label-secondary, #999); padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.04); white-space: pre-wrap; }
-.duk-config-hint.err { color: #ff8a80; background: rgba(255,80,80,0.12); }
+.duk-config-hint.err { color: var(--dsw-alias-state-error-primary, #ff8a80); border-left: 3px solid var(--dsw-alias-state-error-primary, #ff8a80); background: transparent; }
+.duk-tool-omit { font-size: 11px; flex: 0 0 auto; }
 .duk-tag { font-size: 10px; padding: 1px 5px; border-radius: 999px; border: 1px solid currentColor; opacity: 0.85; }
 .duk-perm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .duk-error { color: var(--dsw-alias-state-error-primary, #e55353); white-space: pre-wrap; word-break: break-word; font-size: 11px; }
@@ -410,9 +524,7 @@ window.__ModuleLoader__.load({
           : items,
         u.available !== false && u.pressure
           ? h('span', { className: 'duk-muted', title: u.suggestion || '' },
-              tt('label.usage.pressure', '压力'), ' ', tt(`label.usage.pressure.${u.pressure}`, ({
-                ample: '宽松', normal: '正常', tight: '偏紧', critical: '告急', unknown: '未知',
-              }[u.pressure] || u.pressure)))
+              tt('label.usage.pressure', '压力'), ' ', tt(`label.usage.pressure.${u.pressure || 'unknown'}`, tt('label.usage.pressure.unknown', '未知')))
           : null,
         u.available !== false && u.windows && u.windows.length
           ? h('span', { className: 'duk-muted', title: u.fetchedAt || '' },
@@ -452,7 +564,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'duk-card-title' }, tt('label.permission', 'Kimi 需要你的授权')),
           h('span', { className: 'duk-pill waiting_permission' }, permission.kind || 'permission'),
         ),
-        h('div', null, h('div', { style: { fontWeight: 600 } }, permission.title || 'Kimi 请求执行操作')),
+        h('div', null, h('div', { style: { fontWeight: 600 } }, permission.title || tt('label.permission.defaultTitle', 'Kimi 请求执行操作'))),
         permission.contentText ? h('pre', { className: 'duk-pre' }, permission.contentText) : null,
         rawInput ? h('details', null, h('summary', { className: 'duk-muted' }, 'rawInput'), h('pre', { className: 'duk-pre perm-json' }, rawInput)) : null,
         Array.isArray(permission.locations) && permission.locations.length
@@ -486,11 +598,17 @@ window.__ModuleLoader__.load({
       if (locations.length) parts.push(`${tt('label.tool.locations', '位置')}\n${locations.join('\n')}`)
       const detail = parts.join('\n\n')
       const hasDetail = Boolean(detail)
+      // When the budget evicted this tool's payload there is no detail to expand, but the
+      // row must still say why it looks empty (Kimi review S3).
+      const omitHint = !hasDetail && (tool.omittedDetail || tool.omitted)
+        ? tt('label.tool.omitted', '（较旧工具详情已省略）')
+        : (!hasDetail && tool.truncated ? tt('label.truncated', '（已截断）') : '')
       const status = tool.status || ''
       return h('div', { className: 'duk-tool-wrap' },
         h('div', { className: 'duk-tool-head' },
           h(Dot, { status: status === 'completed' ? 'completed' : status === 'failed' ? 'failed' : status === 'in_progress' ? 'running' : 'queued' }),
           h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, tool.title || tool.kind || 'tool'),
+          omitHint ? h('span', { className: 'duk-muted duk-tool-omit' }, omitHint) : null,
           status ? h('span', { className: 'duk-tool-status' }, status) : null,
           hasDetail ? h('button', { className: 'duk-linkbtn', onClick: () => setOpen((v) => !v) }, open ? tt('btn.collapse', '收起') : tt('btn.detail', '详情')) : null,
           hasDetail ? h('button', { className: 'duk-linkbtn', onClick: () => onCopy(detail) }, tt('btn.copy', '复制')) : null,
@@ -519,9 +637,9 @@ window.__ModuleLoader__.load({
           h(Dot, { status }),
           h('span', { className: 'duk-card-title', title: task.title || '' }, `#${task.seq} ${task.title || ''}`),
           h('span', { className: `duk-pill ${status}` }, tt(`status.${status}`, status)),
-          task.revision > 1 ? h('span', { className: 'duk-muted duk-tag', title: `原任务 ${task.rootTaskId || ''}` }, `${tt('label.resendRevision', '重发')} v${task.revision}`) : null,
-          task.attempt > 1 ? h('span', { className: 'duk-muted duk-tag' }, `${tt('label.attemptPrefix', '第')} ${task.attempt} ${tt('label.attemptSuffix', '次执行')}`) : null,
-          active && task.startedAt ? h('span', { className: 'duk-muted' }, fmtDuration(task.startedAt, task.endedAt, now)) : null,
+          task.revision > 1 ? h('span', { className: 'duk-muted duk-tag', title: `${tt('label.resendRoot', '原任务')} ${task.rootTaskId || ''}` }, `${tt('label.resendRevision', '重发')} v${task.revision}`) : null,
+          task.attempt > 1 ? h('span', { className: 'duk-muted duk-tag' }, tt('label.attempt', '第 {n} 次执行').replace('{n}', String(task.attempt))) : null,
+          active && task.startedAt ? h('span', { className: 'duk-muted' }, fmtDuration(task.startedAt, task.endedAt, now, tt)) : null,
           task.endedAt ? h('span', { className: 'duk-muted', title: task.endedAt }, fmtClock(task.endedAt)) : null,
           h('span', { className: 'duk-muted' }, sourceLabel),
         ),
@@ -530,7 +648,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'duk-section-label' },
           h('span', null, tt('label.prompt', '交给 Kimi 的内容')),
           h('span', { className: 'duk-spacer' }),
-          longPrompt ? h('button', { className: 'duk-linkbtn', onClick: () => setOpenPrompt((v) => !v) }, openPrompt ? '收起' : '展开全文') : null,
+          longPrompt ? h('button', { className: 'duk-linkbtn', onClick: () => setOpenPrompt((v) => !v) }, openPrompt ? tt('btn.collapse', '收起') : tt('btn.expandFull', '展开全文')) : null,
           h('button', { className: 'duk-linkbtn', onClick: () => onCopy(prompt) }, tt('btn.copy', '复制')),
           h('button', { className: 'duk-linkbtn', onClick: () => setEdit({ prompt, title: task.title || '' }), disabled: Boolean(busy) }, tt('btn.resend', '编辑重发')),
         ),
@@ -541,7 +659,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'duk-row' },
                 h('button', { className: 'duk-btn duk-primary', disabled: Boolean(busy) || !edit.prompt.trim(), onClick: () => { onResend(task.id, { prompt: edit.prompt, title: edit.title }); setEdit(null) } }, tt('btn.resend', '发送')),
                 h('button', { className: 'duk-btn', onClick: () => setEdit(null) }, tt('btn.cancelEdit', '取消')),
-                h('span', { className: 'duk-muted' }, '发送后生成新的任务记录，不修改历史'),
+                h('span', { className: 'duk-muted' }, tt('label.edit.resendHint', '发送后生成新的任务记录，不修改历史')),
               ),
             )
           : h('pre', { className: `duk-pre ${longPrompt && !openPrompt ? 'clamp' : ''}` }, prompt),
@@ -555,7 +673,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'duk-section-label' },
                 h('span', null, tt('label.thinking', '思考')),
                 h('span', { className: 'duk-spacer' }),
-                h('button', { className: 'duk-linkbtn', onClick: () => setOpenThinking((v) => !v) }, openThinking ? '收起' : '展开'),
+                h('button', { className: 'duk-linkbtn', onClick: () => setOpenThinking((v) => !v) }, openThinking ? tt('btn.collapse', '收起') : tt('btn.expand', '展开')),
               ),
               openThinking ? h('pre', { className: 'duk-pre' }, thinkingText) : null,
             )
@@ -567,7 +685,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'duk-section-label' },
                 h('span', null, `${tt('label.tools', '工具调用')} (${tools.length})`),
                 h('span', { className: 'duk-spacer' }),
-                h('button', { className: 'duk-linkbtn', onClick: () => setOpenTools((v) => !v) }, openTools ? '收起' : '展开'),
+                h('button', { className: 'duk-linkbtn', onClick: () => setOpenTools((v) => !v) }, openTools ? tt('btn.collapse', '收起') : tt('btn.expand', '展开')),
               ),
               openTools
                 ? h('div', { className: 'duk-tools' },
@@ -590,7 +708,7 @@ window.__ModuleLoader__.load({
           : null,
 
         task.error ? h('div', { className: 'duk-error' }, task.error) : null,
-        task.stopReason && !task.error && status !== 'completed' ? h('div', { className: 'duk-muted' }, `结束原因：${task.stopReason}`) : null,
+        task.stopReason && !task.error && status !== 'completed' ? h('div', { className: 'duk-muted' }, `${tt('label.stopReason', '结束原因')}: ${task.stopReason}`) : null,
 
         // actions
         h('div', { className: 'duk-row' },
@@ -601,7 +719,7 @@ window.__ModuleLoader__.load({
             ? h('button', { className: 'duk-btn', disabled: Boolean(busy), onClick: () => onRetry(task.id) }, tt('btn.retry', '重试'))
             : null,
           task.usage && task.usage.size
-            ? h('span', { className: 'duk-muted' }, `上下文 ${Math.round((task.usage.used / task.usage.size) * 100)}%`)
+            ? h('span', { className: 'duk-muted' }, `${tt('label.contextUsage', '上下文')} ${Math.round((task.usage.used / task.usage.size) * 100)}%`)
             : null,
         ),
       )
@@ -636,6 +754,7 @@ window.__ModuleLoader__.load({
       const [copiedId, setCopiedId] = useState(null)
       const [settingsDraft, setSettingsDraft] = useState(null)
       const [configHint, setConfigHint] = useState(null)
+      const [activeReviewer, setActiveReviewer] = useState('kimi')
       const listRef = useRef(null)
       const stickRef = useRef(true)
       const toastTimer = useRef(null)
@@ -700,6 +819,14 @@ window.__ModuleLoader__.load({
               else tools.push(msg.tool)
               return { tools }
             })
+            setSnap({ ...cur, thread: { ...cur.thread, tasks } })
+            return
+          }
+          case 'tools': {
+            // Budget eviction changed older entries as well; replace the whole list
+            // instead of leaving previously-rendered detail behind (Kimi review S3).
+            if (!cur.thread || cur.thread.id !== msg.threadId) return
+            const tasks = reduceTaskPatch(cur.thread.tasks || [], msg.threadId, msg.taskId, () => ({ tools: Array.isArray(msg.tools) ? msg.tools : [] }))
             setSnap({ ...cur, thread: { ...cur.thread, tasks } })
             return
           }
@@ -881,7 +1008,7 @@ window.__ModuleLoader__.load({
       }), [run, sid, applyStateResponse])
 
       const doDeleteThread = useCallback((id) => {
-        if (typeof window !== 'undefined' && !window.confirm('删除该协同线程及其本地任务记录？（不会删除 Kimi 自己的会话文件）')) return
+        if (typeof window !== 'undefined' && !window.confirm(tt('msg.confirmDelete', '删除该协同线程及其本地任务记录？（不会删除 Kimi 自己的会话文件）'))) return
         run('thread', async () => {
           const data = await apiPost(`/threads/${encodeURIComponent(id)}/delete`, { sessionId: sid })
           applyStateResponse(data, sid)
@@ -898,13 +1025,19 @@ window.__ModuleLoader__.load({
         } catch (err) {
           const d = err && err.details
           if (d && d.kind === 'config') {
-            const fmt = (v) => `model=${(v && v.model) || '（默认）'}, thinking=${(v && v.thinking) || '（默认）'}, mode=${(v && v.mode) || '未知'}`
+            const def = tt('label.config.valueDefault', '（默认）')
+            const unk = tt('label.config.unknown', '未知')
+            const fmt = (v) => `model=${(v && v.model) || def}, thinking=${(v && v.thinking) || def}, mode=${(v && v.mode) || unk}`
             const rollback = d.rollback
-              ? (d.rollback.attempted ? (d.rollback.ok ? '已恢复到切换前的实际值' : `恢复失败：${d.rollback.error || '未知原因'}`) : '未改动任何实际配置')
+              ? (d.rollback.attempted
+                  ? (d.rollback.ok
+                      ? tt('label.config.rollback.restored', '已恢复到切换前的实际值')
+                      : `${tt('label.config.rollback.failed', '恢复失败')}: ${d.rollback.error || tt('label.config.unknownReason', '未知原因')}`)
+                  : tt('label.config.rollback.untouched', '未改动任何实际配置'))
               : ''
-            setConfigHint({ err: true, text: `${tt('label.config.failed', '切换失败')}：${err.message}\n${tt('label.config.expected', '期望')}：${fmt(d.expected)}\n${tt('label.config.actual', '实际')}：${fmt(d.actual)}\n${tt('label.config.rollback', '回滚')}：${rollback}` })
+            setConfigHint({ err: true, text: `${tt('label.config.failed', '切换失败')}: ${err.message}\n${tt('label.config.expected', '期望')}: ${fmt(d.expected)}\n${tt('label.config.actual', '实际')}: ${fmt(d.actual)}\n${tt('label.config.rollback', '回滚')}: ${rollback}` })
           } else {
-            setConfigHint({ err: true, text: `${tt('label.config.failed', '切换失败')}：${err && err.message ? err.message : err}` })
+            setConfigHint({ err: true, text: `${tt('label.config.failed', '切换失败')}: ${err && err.message ? err.message : err}` })
           }
           throw err
         }
@@ -987,9 +1120,9 @@ window.__ModuleLoader__.load({
           const cur = snapRef.current
           if (cur && data.settings) setSnap({ ...cur, settings: data.settings })
           setShowSettings(false)
-          flash('设置已保存')
+          flash(tt('msg.settingsSaved', '设置已保存'))
         })
-      }, [settingsDraft, run, setSnap, flash])
+      }, [settingsDraft, run, setSnap, flash, tt])
 
       const openSettings = useCallback(() => {
         setSettingsDraft({ ...settings })
@@ -1040,8 +1173,9 @@ window.__ModuleLoader__.load({
         if (desiredConfig.thinking && desiredConfig.thinking !== actualConfig.thinking) pendingBits.push(`thinking=${desiredConfig.thinking}`)
         if (desiredConfig.mode && actualConfig.mode && desiredConfig.mode !== actualConfig.mode) pendingBits.push(`mode=${desiredConfig.mode}`)
       }
-      const actualText = `实际生效：model=${actualConfig.model || (acpOnline ? '—' : '未连接')} · thinking=${actualConfig.thinking || (acpOnline ? '—' : '未连接')} · mode=${actualConfig.mode || (acpOnline ? '未知' : '未连接')}`
-      const pendingText = pendingBits.length ? `待生效（下一次任务应用）：${pendingBits.join(' · ')}` : ''
+      const offlineLabel = tt('label.config.offline', '未连接')
+      const actualText = `${tt('label.config.actual', '实际生效')}: model=${actualConfig.model || (acpOnline ? '—' : offlineLabel)} · thinking=${actualConfig.thinking || (acpOnline ? '—' : offlineLabel)} · mode=${actualConfig.mode || (acpOnline ? tt('label.config.unknown', '未知') : offlineLabel)}`
+      const pendingText = pendingBits.length ? `${tt('label.config.pending', '待生效（下一次任务应用）')}: ${pendingBits.join(' · ')}` : ''
 
       const onModeChange = (value) => {
         if ((value === 'auto' || value === 'yolo') && typeof window !== 'undefined' && !window.confirm(tt('label.warning.auto', '确定切换？'))) return
@@ -1116,8 +1250,7 @@ window.__ModuleLoader__.load({
               thinkingChoices.map((o) => h('option', { key: o.value, value: o.value }, o.label))),
             h('select', { className: 'duk-select', value: curMode, disabled: Boolean(busy), onChange: (e) => onModeChange(e.target.value), title: 'mode' },
               modeChoices.map((o) => h('option', { key: o.value, value: o.value }, o.label))),
-            h('span', { className: 'duk-muted' }, activeThread.acpSessionId ? '已接 Kimi 会话' : '未接 Kimi 会话'),
-            h('span', { className: 'duk-muted duk-tag', title: '当前版本为单评审者：每个线程绑定一个 Kimi Code ACP 会话；多评审者不在本阶段范围。' }, '评审者：Kimi Code（单评审者）'),
+            h('span', { className: 'duk-muted' }, activeThread.acpSessionId ? tt('label.acp.connected', '已接 Kimi 会话') : tt('label.acp.disconnected', '未接 Kimi 会话')),
             h('span', { className: 'duk-spacer' }),
             h('button', { className: 'duk-btn duk-danger', disabled: Boolean(busy), onClick: () => doDeleteThread(activeThread.id) }, tt('btn.delete', '删除线程')),
             h('div', { style: { flexBasis: '100%' }, className: 'duk-muted' }, actualText),
@@ -1125,6 +1258,20 @@ window.__ModuleLoader__.load({
             configHint ? h('div', { style: { flexBasis: '100%' }, className: `duk-config-hint ${configHint.err ? 'err' : ''}` }, configHint.text) : null,
           )
         : null
+
+      // Reviewer tab row: independent from the thread chips row (Kimi review S5).
+      const reviewerRow = h('div', { className: 'duk-reviewers', role: 'tablist', 'aria-label': tt('reviewer.row', '评审者') },
+        REVIEWERS.map((r) => h('button', {
+          key: r.id,
+          type: 'button',
+          role: 'tab',
+          'aria-selected': activeReviewer === r.id,
+          className: `duk-reviewer-tab ${activeReviewer === r.id ? 'active' : ''}`,
+          title: tt('reviewer.hint', '当前版本仅内置 Kimi 评审者；多评审者将在后续版本提供。'),
+          onClick: () => setActiveReviewer(r.id),
+        }, tt(r.labelKey, 'Kimi Code'))),
+        h('span', { className: 'duk-muted duk-tag' }, tt('reviewer.single', '单评审者')),
+      )
 
       const list = h('div', { className: 'duk-list', ref: listRef, onScroll: onListScroll },
         !activeThread
@@ -1163,7 +1310,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'duk-row' },
           h('button', { className: 'duk-btn duk-primary', disabled: Boolean(busy) || !draft.trim(), onClick: doSend },
             busy === 'send' ? '…' : tt('btn.send', '发送')),
-          h('span', { className: 'duk-muted' }, activeThread ? `→ ${activeThread.title}` : '→ 新线程'),
+          h('span', { className: 'duk-muted' }, activeThread ? `→ ${activeThread.title}` : `→ ${tt('composer.newThread', '新线程')}`),
         ),
       )
 
@@ -1195,6 +1342,7 @@ window.__ModuleLoader__.load({
         head,
         settingsPanel,
         h(UsageStrip, { usage: snap && snap.usage, tt, onRefresh: doRefreshUsage, busy: Boolean(busy) }),
+        reviewerRow,
         threadRow,
         configRow,
         list,

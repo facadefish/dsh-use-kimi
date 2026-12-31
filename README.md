@@ -52,7 +52,7 @@ DSH 主 Agent 在关键节点需要一个”副评审”：把方案或成果交
 | :--- | :--- |
 | ACP 子进程 | 每个线程按需启动一个 `kimi acp`，JSON-RPC over stdio；空闲回收，插件停用/取消时结束进程树 |
 | 线程与协同清单 | 每个 DSH 会话下可有多个协同线程（新建/重命名/删除）；任务记录交出的 prompt、思考、工具轨迹（可展开查看输入/输出，超大内容按预算截断标记）、结果与状态；重发会记录版本号，重试会记录第几次执行 |
-| 右侧面板 | 顶栏：连接点、用量条、模型/思考/模式 select（区分“实际生效”与“待生效”）、设置；中部：任务卡时间线；底部：直接给 Kimi 发消息/追问 |
+| 右侧面板 | 顶栏：连接点、用量条、评审者行（独立标签，当前仅 Kimi Code）、线程切换、模型/思考/模式 select（区分“实际生效”与“待生效”）、设置；中部：任务卡时间线；底部：直接给 Kimi 发消息/追问 |
 | 审批卡 | 按 ACP `session/request_permission` 的 `toolCall` 字段展示命令、文件变更、路径；按钮按 `options[].kind` 生成并回传原始 `optionId` |
 | 安全默认 | 新会话先用 `session/set_mode` 设为 `default`（手动审批）并回读校验；`auto`/`yolo` 只能由用户明确切换 |
 | 用量条 | 只读访问本机运行中的 `kimi web` 的 OAuth 接口；未运行/未登录显示不可用，不自动拉起进程 |
@@ -109,7 +109,7 @@ dsh plugin --profile web add .
 | :--- | :--- | :--- |
 | `kimi_handoff` | 把评审/验收任务交给 Kimi，写入当前协同线程（只创建新交办任务） | `prompt`（必填）、`title`、`context`、`model`、`thinking`、`wait`（秒，默认 0，上限 900） |
 | `kimi_followup` | 在已有任务所在的同一线程/同一 ACP 会话继续追问，不新建线程、不能覆盖模型/思考/模式；线程忙时排队并返回 `busy`/`queuePosition` | `taskId`（必填）、`prompt`（必填）、`title`、`wait`（秒，默认 0，上限 900） |
-| `kimi_status` | 非阻塞查任务状态；不传 `taskId` 时列当前线程最近任务 | `taskId`、`limit` |
+| `kimi_status` | 非阻塞查任务状态；不传 `taskId` 时列当前线程最近任务 | `taskId`、`limit`（默认 5，上限 50） |
 | `kimi_wait` | 阻塞等待任务结束并取回结果；**超时如实返回”仍在等待”，不当作失败** | `taskId`、`timeoutSeconds`（秒，默认 300，上限 900） |
 | `kimi_cancel` | 只取消任务当前回合（`session/cancel`），不杀进程、不删线程 | `taskId` |
 | `kimi_usage` | 只读查看 Kimi 额度/用量/重置时间/压力档与建议 | 无 |

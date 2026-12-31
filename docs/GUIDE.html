@@ -115,7 +115,7 @@
     <tr><th>工具</th><th>什么时候用</th><th>说明</th></tr>
     <tr><td><code>kimi_handoff</code></td><td>把方案/成果交给 Kimi 评审或验收</td><td>默认立刻返回任务 id；可传 <code>wait</code> 秒原地等；不再接受 <code>kind</code>（追问用 <code>kimi_followup</code>）</td></tr>
     <tr><td><code>kimi_followup</code></td><td>在同一线程继续追问 / 补充评审</td><td>保留 Kimi 上下文；只允许当前 DSH 会话自己的线程；忙碌时如实返回 <code>queued</code> 与 <code>busy</code></td></tr>
-    <tr><td><code>kimi_status</code></td><td>随时看任务到哪一步了</td><td>不阻塞；不传 <code>taskId</code> 列当前线程全部任务摘要（含 <code>attempt</code>/<code>revision</code>/<code>resendOf</code>）</td></tr>
+    <tr><td><code>kimi_status</code></td><td>随时看任务到哪一步了</td><td>不阻塞；不传 <code>taskId</code> 列当前线程最近任务摘要（<code>limit</code> 默认 5、上限 50，含 <code>attempt</code>/<code>revision</code>/<code>resendOf</code>）</td></tr>
     <tr><td><code>kimi_wait</code></td><td>需要等结果再继续</td><td>超时如实说"仍在等待"，不是失败也不是成功</td></tr>
     <tr><td><code>kimi_cancel</code></td><td>发现方向错了要停</td><td>只停当前回合，不杀进程、不删线程</td></tr>
     <tr><td><code>kimi_usage</code></td><td>查额度</td><td>只读；离线显示不可用</td></tr>
@@ -151,7 +151,7 @@
   <h2>八、验收记录（v0.4.1 开发期）</h2>
   <table>
     <tr><th>项目</th><th>结果</th></tr>
-    <tr><td>零额度自动化测试</td><td><code>npm test</code> 33/33 通过（假 ACP 服务端驱动真实 manager/acp；新增 followup 同线程/隔离、配置在线切换/拒绝/回滚/忙碌待生效、重发 revision、工具轨迹合并/截断/预算；manifest、客户端契约与插件冒烟）</td></tr>
+    <tr><td>零额度自动化测试</td><td><code>npm test</code> 40/40 通过（假 ACP 服务端驱动真实 manager/acp；新增 followup 同线程/隔离、配置在线切换/拒绝/回滚/忙碌待生效、重发 revision、工具轨迹合并/截断/预算，以及复审回归：模型侧渲染队列/超时、终态粘住、预算硬上限与 tools 广播、resend 家族版本、评审者行静态 seam、词典对齐；manifest、客户端契约与插件冒烟）</td></tr>
     <tr><td>真实 <code>kimi acp</code> 手测</td><td>会话创建、模式设置、prompt 流、写文件审批允许后成功通过（2026-12-31）</td></tr>
     <tr><td>真实 DSH Web 加载</td><td>v0.4.0 已在隔离 <code>DSH_HOME</code> 下通过真实 DSH 0.4.0-rc.2 Web 验证（右侧栏 tab、任务自动展开、额度条、真实审批卡拒绝、同线程追问，2026-12-31 19:00–19:06）；v0.4.1 的面板 UI 改动仅通过客户端源码契约测试，未重新在真实浏览器逐项点验</td></tr>
     <tr><td>已知账号风险</td><td>2026-12-31 16:02–16:21 本机曾报账号级 <code>auth_error: Concurrency limit triggered</code>（<code>kimi acp</code> 与 <code>kimi -p</code> 同报，KAP 网页仍可用），约 20 分钟后恢复；原因未确认</td></tr>
