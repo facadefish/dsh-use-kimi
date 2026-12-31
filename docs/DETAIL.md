@@ -22,7 +22,7 @@
    - Kimi → 客户端（通知）：`session/update`，事件类型含 `agent_message_chunk`、`agent_thought_chunk`、`tool_call`、`tool_call_update`、`plan`、`current_mode_update`、`config_option_update`、`available_commands_update`、`session_info_update`、`usage_update`。
 3. 新线程创建流程：`session/new` → 显式 `session/set_mode` 设为 `default` → 回读 `modes.currentModeId`/`configOptions` 校验 cwd 与模式 → 才允许发 prompt。读回不一致直接失败（fail closed）。
 4. 空闲回收：线程空闲超过 `idleMinutes` 后结束子进程；插件停止/卸载时结束子进程树（Windows 用 `taskkill /T /F`）。
-5. 重启恢复：从本地线程记录读到 `acpSessionId` 后尝试 `session/resume`；失败则新建会话并在时间线提示"已开启新的 Kimi 会话"。
+5. 重启恢复：普通本地线程从本地记录读到 `acpSessionId` 后尝试 `session/resume`，失败才新建会话并在时间线提示"已开启新的 Kimi 会话"；KAP 导入线程失败时**不得**新建替代会话，必须报错并保留原上下文（`kap_resume_failed`）。
 
 ### 线程与任务（`lib/threads.js` + `lib/manager.js`）
 
@@ -40,7 +40,7 @@
 
 - 没有审批应答工具；审批只能由面板 `POST /kimi/api/permissions/<id>/resolve` 触发（同源 `Origin` + 该 SSE 连接签发并按会话绑定的 `x-kimi-panel-token`）；模型侧工具视图不返回审批 id/options。该 token 对任何已通过 DSH Web 鉴权并能打开同会话 SSE 流的调用方可见，因此它是同源/跨会话/工具层防护，不是独立的用户身份认证。
 - `kimi_handoff` 只创建新的交办任务，不再暴露 `kind` 参数；同线程追问必须用 `kimi_followup(taskId, prompt)`——它只在该任务所属的当前 DSH 会话线程里追加，不新建线程、不拼装 `## 任务` 外壳、不能覆盖模型/思考/模式；线程忙时任务保持 `queued` 并返回 `busy`/`blockedByTaskId`/`queuePosition`。
-- 没有 `kimi_sessions`：不列出/不读取其它 Kimi Code 会话。
+- 没有 `kimi_sessions`：模型侧不提供其它 Kimi Code 会话的列表/读取工具。面板在用户显式开启 `kapContinuationEnabled` 后有一个只读 KAP 会话选择器（只读元数据 + ACP `session/load` 导入），这是唯一的例外。
 - `kimi_wait` 超时返回 `timedOut: true`，不把任务标成失败。
 
 ### 权限与审批

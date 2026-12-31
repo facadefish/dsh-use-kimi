@@ -20,6 +20,7 @@ const work = path.join(root, 'work')
 fs.mkdirSync(work, { recursive: true })
 const fakeKimi = path.join(here, 'fake-kimi.cmd')
 const { runSelfcheck } = await import('../lib/selfcheck.js')
+const { AcpClient } = await import('../lib/acp.js')
 const { settingsDir, settingsPath } = await import('../lib/settings.js')
 
 function makeKimiHome(name) {
@@ -227,6 +228,33 @@ test('selfcheck: token material from version stderr and ACP error.data is redact
   }
 })
 
+test('selfcheck: JSON-only token material is redacted even without an Authorization header', async () => {
+  const oldHome = process.env.KIMI_CODE_HOME
+  const oldDshHome = process.env.DSH_USE_KIMI_HOME
+  process.env.KIMI_CODE_HOME = makeKimiHome('kimi-json-leak')
+  process.env.DSH_USE_KIMI_HOME = path.join(root, 'dsh-json-leak')
+  process.env.FAKE_VERSION_JSON_TOKEN = '1'
+  process.env.FAKE_INIT_JSON_ONLY = '1'
+  try {
+    const report = await runSelfcheck({
+      settings: { kimiBin: fakeKimi, defaultCwd: work },
+      timeouts: { version: 2000, acpInit: 2000, kap: 300 },
+    })
+    const json = JSON.stringify(report)
+    assert.ok(!json.includes('tok-json-leak'), 'quoted JSON access_token from version stderr must be redacted')
+    assert.ok(!json.includes('fake-json-access-token'), 'quoted JSON access_token from ACP error.data must be redacted')
+    assert.ok(!json.includes('fake-json-server-token'), 'quoted JSON server_token from ACP error.data must be redacted')
+    const byId = Object.fromEntries(report.checks.map((c) => [c.id, c]))
+    assert.equal(byId.kimiVersion.status, 'fail')
+    assert.equal(byId.acpInitialize.status, 'fail')
+  } finally {
+    delete process.env.FAKE_VERSION_JSON_TOKEN
+    delete process.env.FAKE_INIT_JSON_ONLY
+    process.env.KIMI_CODE_HOME = oldHome
+    process.env.DSH_USE_KIMI_HOME = oldDshHome
+  }
+})
+
 test('selfcheck: a wrapper that exits after spawning a grandchild is tree-swept', { skip: process.platform !== 'win32' }, async () => {
   const oldHome = process.env.KIMI_CODE_HOME
   const oldDshHome = process.env.DSH_USE_KIMI_HOME
@@ -236,7 +264,7 @@ test('selfcheck: a wrapper that exits after spawning a grandchild is tree-swept'
   fs.writeFileSync(bad, [
     '@echo off',
     'if "%~1"=="--version" (echo fake 0.0.1 & exit /b 0)',
-    'start "" /b cmd /d /s /c "ping -n 1234 127.0.0.1 >nul"',
+    'start "" /b cmd /d /s /c "ping -n 1234 127.0.0.61 >nul"',
     'exit /b 1',
   ].join('\r\n'))
   const ps = (script) => {
@@ -249,10 +277,63 @@ test('selfcheck: a wrapper that exits after spawning a grandchild is tree-swept'
     })
     assert.equal(report.ok, false)
     await new Promise((r) => setTimeout(r, 1200))
-    const found = ps('(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "PING.EXE" -and $_.CommandLine -like "*1234 127.0.0.1*" } | Measure-Object).Count')
+    const found = ps('(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "PING.EXE" -and $_.CommandLine -like "*1234 127.0.0.61*" } | Measure-Object).Count')
     assert.equal(Number(found.trim()), 0, 'orphaned grandchild must be killed by the tree sweep')
   } finally {
     process.env.KIMI_CODE_HOME = oldHome
     process.env.DSH_USE_KIMI_HOME = oldDshHome
   }
+})
+
+test('selfcheck: a --version wrapper that leaves a grandchild is tree-swept', { skip: process.platform !== 'win32' }, async () => {
+  const oldHome = process.env.KIMI_CODE_HOME
+  const oldDshHome = process.env.DSH_USE_KIMI_HOME
+  process.env.KIMI_CODE_HOME = makeKimiHome('kimi-version-tree')
+  process.env.DSH_USE_KIMI_HOME = path.join(root, 'dsh-version-tree')
+  const bad = path.join(root, 'bad-version-kimi.cmd')
+  fs.writeFileSync(bad, [
+    '@echo off',
+    'if "%~1"=="--version" (',
+    '  start "" /b cmd /d /s /c "ping -n 1234 127.0.0.62 >nul"',
+    '  echo fake 0.0.1',
+    '  exit /b 0',
+    ')',
+    'exit /b 1',
+  ].join('\r\n'))
+  const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' })
+  try {
+    const report = await runSelfcheck({
+      settings: { kimiBin: bad, defaultCwd: work },
+      timeouts: { version: 2000, acpInit: 1000, kap: 300 },
+    })
+    assert.equal(report.ok, false)
+    await new Promise((r) => setTimeout(r, 1200))
+    const found = ps('(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "PING.EXE" -and $_.CommandLine -like "*1234 127.0.0.62*" } | Measure-Object).Count')
+    assert.equal(Number(found.trim()), 0, 'version wrapper grandchild must be killed by the tree sweep')
+  } finally {
+    process.env.KIMI_CODE_HOME = oldHome
+    process.env.DSH_USE_KIMI_HOME = oldDshHome
+  }
+})
+
+test('acp: stop sweeps a grandchild even when the direct child exits inside the 600ms window', { skip: process.platform !== 'win32' }, async () => {
+  const childPidFile = path.join(root, 'stop-child.pid')
+  const client = new AcpClient({
+    bin: fakeKimi,
+    cwd: work,
+    env: { FAKE_STOP_SPAWN_CHILD: '1', FAKE_CHILD_PID_FILE: childPidFile },
+    initTimeoutMs: 3000,
+  })
+  await client.start()
+  await client.stop()
+  await new Promise((r) => setTimeout(r, 1200))
+  const pid = Number(fs.readFileSync(childPidFile, 'utf8'))
+  assert.ok(Number.isInteger(pid) && pid > 0)
+  let alive = true
+  for (let i = 0; i < 30; i += 1) {
+    try { process.kill(pid, 0) } catch { alive = false; break }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  if (alive) { try { process.kill(pid) } catch { /* ignore */ } }
+  assert.equal(alive, false, 'stop must sweep the tree even when the direct child exits before 600ms')
 })

@@ -84,7 +84,7 @@
 ### 重启与恢复
 
 - Host 启动时 `manager.start()` 读入各会话文件，把上次未完成任务标 `interrupted`；等待者不跨重启保留。
-- 下一次任务发现线程有 `acpSessionId` 时尝试 `session/resume`；失败则 `session/new`，任务时间线收到 `notice`。
+- 下一次任务发现普通本地线程有 `acpSessionId` 时尝试 `session/resume`；失败才 `session/new` 并在任务时间线发 `notice`。KAP 导入线程失败必须报错并保留原上下文，绝不回退到 `session/new`。
 - 进程空闲回收（`idleMinutes`）只结束子进程，不删线程与任务历史。
 
 ## 存储格式

@@ -54,7 +54,7 @@ This plugin brings that loop into DSH:
 | Approval card | Renders `toolCall` fields (command, file changes, paths) from `session/request_permission`; buttons follow `options[].kind` and send back the original `optionId` |
 | Safe default | New sessions are explicitly set to `default` (manual approval) via `session/set_mode` and read back; `auto`/`yolo` only when the user switches explicitly |
 | Usage strip | Read-only access to the local running `kimi web` OAuth endpoint; unavailable when not running/logged in; never auto-starts `kimi web` |
-| Diagnostics | One-click, 7-check read-only self-check in Settings (Kimi version, ACP initialize, login/quota, settings file, DSH profile); local report only, never writes files or records tokens |
+| Diagnostics | One-click, 7-check read-only self-check in Settings (Kimi version, ACP initialize, login/quota, settings file, DSH profile); local report only, never writes files, never records tokens/secrets, and never includes session text or user input |
 | KAP import (optional) | When explicitly enabled in Settings, read-only lists local `kimi web` Kimi sessions and imports one as a new collaboration thread; requires a successful `session/load` replay, otherwise rolls back and never creates a replacement via `session/new`; off by default |
 | Auto-open | When the main agent submits a task and you are viewing that DSH session, the right panel opens and focuses the latest task |
 
@@ -86,7 +86,15 @@ cd dsh-use-kimi
 dsh plugin --profile web add .
 ```
 
-**C. From the DSH UI**
+**C. Bundled installer (no CLI syntax to remember)**
+
+```bash
+node bin/install.mjs --profile web          # link this checkout
+node bin/install.mjs --profile web --pack   # npm pack, then install the tarball
+node bin/install.mjs --profile web --dry-run --dsh "pnpm dsh"
+```
+
+**D. From the DSH UI**
 
 Plugins → Discover → Install, or Plugins → local folder / tarball.
 
@@ -179,7 +187,7 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 - **Why can't I see all Kimi Code sessions?** By default, by design: the plugin only manages its own collaboration threads, avoiding exposure or accidental edits of other sessions. From v0.5.0 you can explicitly enable `kapContinuationEnabled` to read-only list local `kimi web` sessions and import one manually; without it, no other sessions are read or shown.
 - **Quota says unavailable?** Start `kimi web` and log in; the plugin never launches it automatically.
 - **`kimi acp` fails or reports `auth_error`?** Run `kimi login`, then `kimi -p "return OK"` to verify the account; for account concurrency/anti-abuse restrictions follow the service notice — the plugin does not bypass it.
-- **Can multiple Kimi threads run in parallel?** Tasks within one thread run serially; different threads have separate ACP children. Account-level concurrency limits are up to Kimi.
+- **Can multiple Kimi threads run in parallel?** Tasks within one thread run serially; different threads in the same DSH session each keep an independent ACP session and can run concurrently, with SSE isolated per DSH session. This does not include cross-DSH-session parallel monitoring or a standalone daemon. Account-level concurrency limits are up to Kimi.
 - **Why is a task waiting for permission?** Kimi requested permission under `default` mode; resolve it on the task's approval card or stop the task.
 
 <a id="limits"></a>
@@ -187,7 +195,7 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 ## Known limits
 
 - One running task per thread (queued); cancel only stops the current turn.
-- If resuming the original ACP session fails, the plugin starts a fresh Kimi session and shows a notice (history is kept).
+- If resuming the original ACP session fails, a normal local thread starts a fresh Kimi session and shows a notice (history is kept); a KAP-imported thread reports the error and keeps its original context instead of starting a replacement session.
 - Quota depends on a running local `kimi web`; offline/unlogged shows unavailable.
 - `default` mode is not “every operation asks”: Kimi may run some safe commands (e.g. `echo`) directly under its own rules; the plugin does not alter that.
 - Follow-up text after reject/edit is sent as a new follow-up message, not as a field on the same request.
@@ -212,7 +220,7 @@ Environment variable `KIMI_CODE_HOME` selects the Kimi account directory (used b
 
 - **v0.4.0**: ACP mainline, right-side collaboration panel, five tools, approval cards, explicit safe mode, read-only usage.
 - **v0.4.1**: `kimi_followup` same-thread follow-up tool (`kimi_handoff` no longer exposes `kind`); resend revision / attempt records; transactional config switching with read-back and partial-failure rollback, panel distinguishes actual vs pending values; tool trace merges out-of-order updates, expandable details, truncation markers and budget limits.
-- **v0.5.0 (current)**: diagnostics/self-check (7 read-only checks + panel report); optional KAP cross-device session import (off by default, explicit import, rollback on `session/load` failure); bundled installer; parallel multi-session subscription feasibility verified (independent threads/sessions run independently, SSE isolated per session).
+- **v0.5.0 (current)**: diagnostics/self-check (7 read-only checks + panel report; no tokens, secrets, session text or user input); optional KAP cross-device session import (off by default, explicit import, rollback on `session/load` failure with no replacement session); bundled installer; parallel multi-thread subscription within one DSH session feasibility verified (independent threads/ACP sessions run independently, SSE isolated per session; no cross-DSH-session parallel monitoring or standalone process).
 - **Not planned**: using Kimi as the DSH main model; browsing all Kimi Code sessions; multi-account systems.
 
 <a id="development"></a>

@@ -199,6 +199,40 @@ test('huge replay chunks stay bounded in the read-only replay payload', async ()
   }
 })
 
+test('replay metadata cannot bypass the serialized payload cap', async () => {
+  process.env.FAKE_LOAD_BIG_MESSAGE_ID = '1'
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const result = await mgr.importKapThread('sess-big-id', { kapSessionId: 'session_kap_big_id' })
+    const replay = mgr.getThreadReplay('sess-big-id', result.thread.id)
+    assert.ok(JSON.stringify(replay).length <= 200000, 'replay payload must stay under the serialized cap')
+    for (const item of replay.items) {
+      assert.ok(String(item.messageId || '').length <= 200, 'messageId must be bounded')
+    }
+    await mgr.stop()
+  } finally {
+    delete process.env.FAKE_LOAD_BIG_MESSAGE_ID
+  }
+})
+
+test('a flood of long replay ids is trimmed and marked truncated', async () => {
+  process.env.FAKE_LOAD_MESSAGE_ID_FLOOD = '1'
+  try {
+    const mgr = new KimiManager({ settings: settings({ kapContinuationEnabled: true }), getSessionCwd: () => work, kapClientFactory: async () => fakeKap({ list: [], get: [] }) })
+    mgr.usage.stop()
+    const result = await mgr.importKapThread('sess-id-flood', { kapSessionId: 'session_kap_id_flood' })
+    const replay = mgr.getThreadReplay('sess-id-flood', result.thread.id)
+    assert.ok(JSON.stringify(replay).length <= 200000, 'replay payload must stay under the serialized cap')
+    assert.ok(replay.items.length <= 400, 'replay item count must stay bounded')
+    assert.equal(replay.truncated, true)
+    for (const item of replay.items) assert.ok(String(item.messageId || '').length <= 200)
+    await mgr.stop()
+  } finally {
+    delete process.env.FAKE_LOAD_MESSAGE_ID_FLOOD
+  }
+})
+
 test('routes expose opt-in KAP endpoints and replay without leaking every state payload', () => {
   const routes = fs.readFileSync(path.join(here, '..', 'lib', 'routes.js'), 'utf8')
   assert.match(routes, /\/kimi\/api\/kap\/status/u)

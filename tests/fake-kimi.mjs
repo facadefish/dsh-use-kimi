@@ -18,14 +18,19 @@ import readline from 'node:readline'
 import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 
+const env = process.env
+
 // The self-check runs `<kimi> --version` (read-only). Keep the fake executable usable for
 // both the version probe and the ACP server role.
 if (process.argv.includes('--version')) {
+  if (env.FAKE_VERSION_JSON_TOKEN === '1') {
+    process.stderr.write('{"access_token":"tok-json-leak"}\n')
+    process.exit(1)
+  }
   process.stdout.write('kimi 0.0.0-fake (dsh-use-kimi test fake)\n')
   process.exit(0)
 }
 
-const env = process.env
 if (env.FAKE_PID_FILE) {
   try { fs.writeFileSync(env.FAKE_PID_FILE, String(process.pid)) } catch { /* ignore */ }
 }
@@ -44,6 +49,16 @@ const pendingReverse = new Map()
 let currentPrompt = null
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
+rl.on('close', () => {
+  // Simulate a Kimi-like wrapper that leaves a grandchild behind right before exiting.
+  if (env.FAKE_STOP_SPAWN_CHILD === '1') {
+    try {
+      const child = spawn('cmd.exe', ['/d', '/s', '/c', 'ping -n 1234 127.0.0.63'], { detached: true, stdio: 'ignore', windowsHide: true })
+      child.unref()
+      if (env.FAKE_CHILD_PID_FILE) fs.writeFileSync(env.FAKE_CHILD_PID_FILE, String(child.pid))
+    } catch { /* ignore */ }
+  }
+})
 rl.on('line', (line) => {
   if (!line.trim()) return
   let msg
@@ -162,6 +177,11 @@ async function handleRequest(id, method, params) {
         e.data = { access_token: 'fake-init-access-token', detail: 'server_token=fake-init-server-token' }
         throw e
       }
+      if (env.FAKE_INIT_JSON_ONLY === '1') {
+        const e = err(-32001, 'initialize failed')
+        e.data = { access_token: 'tok-acp-json-leak', detail: 'server_token={{SECRET_6sy2s7us}}' }
+        throw e
+      }
       return {
         protocolVersion: 1,
         agentCapabilities: { loadSession: true },
@@ -184,6 +204,20 @@ async function handleRequest(id, method, params) {
         sessions.set(params.sessionId, s)
       }
       if (method === 'session/load' && env.FAKE_LOAD_REPLAY !== '0') {
+        if (env.FAKE_LOAD_BIG_MESSAGE_ID === '1') {
+          notify('session/update', {
+            sessionId: s.sid,
+            update: { sessionUpdate: 'agent_message_chunk', messageId: 'm'.repeat(250000), content: { type: 'text', text: '长 ID 回放' } },
+          })
+        }
+        if (env.FAKE_LOAD_MESSAGE_ID_FLOOD === '1') {
+          for (let i = 0; i < 600; i += 1) {
+            notify('session/update', {
+              sessionId: s.sid,
+              update: { sessionUpdate: 'agent_message_chunk', messageId: `id-${String(i).padStart(4, '0')}-${'q'.repeat(190)}`, content: { type: 'text', text: 'v'.repeat(300) } },
+            })
+          }
+        }
         if (env.FAKE_LOAD_BIG_REPLAY === '1') {
           notify('session/update', {
             sessionId: s.sid,

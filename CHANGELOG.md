@@ -10,15 +10,15 @@
 
 - **`GET /kimi/api/selfcheck` 只读诊断**：一次返回 7 项检查——`kimiVersion`（`kimi --version`）、`acpInitialize`（临时 `kimi acp` 只做 `initialize`，不建会话、不 prompt）、`acpLogin`（按凭据文件判断，不冒认登录成功）、`kapLogin` / `kapUsage`（经本机 `kimi web` 的只读 OAuth 接口）、`settingsDir`（`settings.json` 可解析）、`dshProfile`（当前 DSH profile/运行时版本）。每项返回 `ok`/`warn`/`fail`/`unknown` 与可读说明；整体 `ok` 仅表示没有 `fail`。
 - **面板「诊断与自检」**：设置区底部一键运行、逐项状态圆点与说明、复制完整 JSON 报告；结果只在本地展示，不上传。
-- **只读与保密保证**：自检不创建 `settings` 目录、不改写 `settings.json`、不拉起 `kimi web`；报告不含 token、凭据内容或 Authorization 头（`tests/selfcheck.test.mjs` 覆盖）。
+- **只读与保密保证**：自检不创建 `settings` 目录、不改写 `settings.json`、不拉起 `kimi web`；报告不含 token、凭据内容或 Authorization 头，也不含会话正文或用户输入；版本 stderr 与 ACP 错误 data 中的 token（含 JSON 形态）统一脱敏（`tests/selfcheck.test.mjs` 覆盖）。
 - **KAP 可选续接（默认关闭）**：设置里开启 `kapContinuationEnabled` 后，面板可只读列出本机 `kimi web` 的 Kimi 会话，并显式选择一个导入为新的协同线程。导入必须成功执行 `session/load` 并接收原会话回放，**失败即回滚，绝不回退到 `session/new` 新建替代会话**；回放内容按 400 项 / 60000 字符上限保存在线程里，可在面板展开查看。
 - **KAP 只读与开关边界**：未开启时 `kapStatus` 返回 `disabled`，`/kimi/api/kap/*` 全部拒绝，不探测、不读取 token、不启动 `kimi web`；开启后只读调用 `/api/v1/sessions` 与 `/api/v1/sessions/<id>`，不向 KAP 发送任何 prompt。
 - **安装器**：`node bin/install.mjs [--profile web] [--pack] [--dry-run] [--dsh "pnpm dsh"]` 把“链接本目录”或“先 npm pack 再装 tarball”的 DSH CLI 命令封装成一条；只委托 `dsh plugin add`，不直接改 DSH 文件。
-- **并行多会话订阅（可行性已验证）**：同一 DSH 会话内不同线程各自持有独立 ACP 子进程与串行泵，可同时运行；SSE 订阅按 DSH 会话隔离，不会把 A 会话的事件发给 B 会话（`tests/parallel.test.mjs` 覆盖）。
+- **并行多会话订阅（可行性已验证）**：同一 DSH 会话内不同线程各自持有独立 ACP 子进程与串行泵，可同时运行；SSE 订阅按 DSH 会话隔离，不会把 A 会话的事件发给 B 会话（`tests/parallel.test.mjs` 覆盖）。实现范围不含跨 DSH 会话并行监控或独立守护进程。
 
 ### 验证状态
 
-- `npm test` 77/77 通过（在 v0.4.1 基础上新增 `tests/selfcheck.test.mjs` 6 项、`tests/kap.test.mjs` 9 项、`tests/install.test.mjs` 4 项、`tests/parallel.test.mjs` 2 项及客户端/路由契约）。
+- `npm test` 84/84 通过（按文件：`manager.test.mjs` 25、`v041-review.test.mjs` 20、`kap.test.mjs` 11、`selfcheck.test.mjs` 9、`install.test.mjs` 6、`client-contract.test.mjs` 5、`manifest.test.mjs` 5、`parallel.test.mjs` 2、`plugin-smoke.test.mjs` 1）。
 
 ## 0.4.1 — 2027-01-01
 

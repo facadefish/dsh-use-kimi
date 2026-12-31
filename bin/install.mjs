@@ -4,8 +4,11 @@
  *
  * Why a wrapper: `dsh plugin --profile <name> add <spec>` is correct but easy to get wrong
  * (profile name, link vs tarball, and whether the command comes from the DSH checkout or a
- * global bin). This script only builds the command and prints it in dry-run mode; it never
- * edits DSH files directly, so DSH's own installer remains the single writer.
+ * global bin). This script only builds and executes the command; it never edits DSH files
+ * directly, so DSH's own installer remains the single writer.
+ *
+ * Windows `.cmd`/`.bat` launchers are executed through the same `spawnSpec()` helper as the
+ * ACP client, because Node cannot spawn those shims directly (EINVAL).
  *
  * Usage:
  *   node bin/install.mjs --profile web            # install this checkout as a link
@@ -14,9 +17,11 @@
  *   node bin/install.mjs --dsh "pnpm dsh"         # DSH CLI in a checkout
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { spawnSpec } from '../lib/acp.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -36,14 +41,34 @@ export function parseArgs(argv = process.argv.slice(2)) {
 }
 
 function splitCommand(input) {
-  // Windows paths may contain spaces; support simple quoting so `--dsh "C:\\Program Files\\dsh.cmd"`
-  // still becomes one executable plus optional args.
+  // If the whole value is an existing path (possibly containing spaces), treat it as the
+  // executable itself. argv has already removed the shell quotes around `--dsh "C:\A B\dsh.cmd"`.
+  const raw = String(input || '').trim()
+  if (raw && fs.existsSync(raw)) return [raw]
   const parts = []
   const re = /"([^"]+)"|'([^']+)'|([^\s]+)/g
   let m
-  while ((m = re.exec(String(input || '')))) parts.push(m[1] || m[2] || m[3])
+  while ((m = re.exec(raw))) parts.push(m[1] || m[2] || m[3])
   if (!parts.length) throw new Error('--dsh 不能为空')
   return parts
+}
+
+/** Resolve a bare command name through PATH/PATHEXT so `.cmd` shims reach spawnSpec(). */
+function resolveExecutable(name) {
+  const command = String(name || '')
+  if (!command) return command
+  if (path.isAbsolute(command) || command.includes('/') || command.includes('\\')) return command
+  const exts = process.platform === 'win32'
+    ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';').filter(Boolean)
+    : ['']
+  const dirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean)
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, command + ext)
+      if (fs.existsSync(candidate)) return candidate
+    }
+  }
+  return command
 }
 
 export function buildPlan(opts, { rootDir = root } = {}) {
@@ -72,10 +97,27 @@ export function latestPackFile(stdout) {
   return line ? line.trim() : ''
 }
 
-function run(cmd) {
-  const res = spawnSync(cmd.command, cmd.args, { cwd: cmd.cwd || process.cwd(), stdio: 'inherit', windowsHide: true })
-  if (res.error) throw res.error
-  if (res.status !== 0) throw new Error(`命令失败（退出码 ${res.status}）：${cmd.command} ${cmd.args.join(' ')}`)
+function runSync(cmd, { encoding = null } = {}) {
+  const bin = resolveExecutable(cmd.command)
+  const spec = spawnSpec(bin, cmd.args, cmd.cwd || process.cwd(), process.env)
+  return spawnSync(spec.command, spec.argv, {
+    ...spec.options,
+    stdio: encoding ? 'pipe' : 'inherit',
+    encoding: encoding || undefined,
+    windowsHide: true,
+  })
+}
+
+function dshHome() {
+  return process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+}
+
+/** Fail before touching DSH when the named profile does not exist. */
+export function assertProfileExists(profile, { home = dshHome() } = {}) {
+  const dir = path.join(home, 'profiles', String(profile || 'web'))
+  if (!fs.existsSync(dir)) {
+    throw new Error(`找不到 DSH profile「${profile}」：${dir}。请先用 DSH 初始化该 profile，或用 --profile 指定已存在的 profile。`)
+  }
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -91,8 +133,9 @@ export function main(argv = process.argv.slice(2)) {
     console.log(`${plan.install.command} ${plan.install.args.join(' ')}`)
     return 0
   }
+  assertProfileExists(opts.profile)
   if (plan.packCommand) {
-    const res = spawnSync(plan.packCommand.command, plan.packCommand.args, { cwd: root, encoding: 'utf8', windowsHide: true })
+    const res = runSync(plan.packCommand, { encoding: 'utf8' })
     if (res.error) throw res.error
     if (res.status !== 0) throw new Error(`npm pack 失败（退出码 ${res.status}）：${(res.stderr || '').trim()}`)
     const filename = latestPackFile(res.stdout)
@@ -100,7 +143,11 @@ export function main(argv = process.argv.slice(2)) {
     plan.install.args[plan.install.args.length - 1] = path.join(root, filename)
     console.log(`已打包：${filename}`)
   }
-  run(plan.install)
+  const res = runSync(plan.install)
+  if (res.error) throw res.error
+  if (res.status !== 0) {
+    throw new Error(`命令失败（退出码 ${res.status}）：${plan.install.command} ${plan.install.args.join(' ')}`)
+  }
   console.log('安装完成。重启或刷新 DSH Web 后，在「开始」页点击「Kimi 协同」打开面板。')
   return 0
 }
